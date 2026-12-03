@@ -31,6 +31,13 @@
         <source file="ws_dsp.jsfx-inc">https://raw.githubusercontent.com/KallumS/Waveshape-Drawer/1262a8a2613debbc1544b418f50a8b1372db0c66/effects/ws_dsp.jsfx-inc</source>
         <source file="ws_ui.jsfx-inc">https://raw.githubusercontent.com/KallumS/Waveshape-Drawer/1262a8a2613debbc1544b418f50a8b1372db0c66/effects/ws_ui.jsfx-inc</source>
       </version>
+      <version name="1.1" author="kallums" time="2026-12-03T12:00:00Z">
+        <changelog><![CDATA[Soft Clip Output: a switch under Output, off at first, and a REAPER slider, so it can be automated. It rounds off what comes out, last of all, so it never goes over full level: below -3 dB nothing is touched; louder peaks bend smoothly toward full level (a sound at full level comes out at 0.93, one 6 dB over at 0.9999). It works at the oversampled rate like the curve, so it adds no harsh out-of-tune tones of its own (a 7 kHz tone pushed 6 dB over: -66 dB at 4x, against -28 without oversampling) and no extra delay. Turning it on or off while playing fades, without a click. One limit: a very high note pushed hard can peak about 0.5 dB over once the harmonics above hearing are filtered away; a 1 kHz note stays within 0.002 dB. Now AGPL 3.0.]]></changelog>
+        <source main="main" file="Waveshape Drawer.jsfx">https://raw.githubusercontent.com/KallumS/Waveshape-Drawer/409c2ee0d1e794502c94c77017681b6b611fa3c8/effects/Waveshape%20Drawer.jsfx</source>
+        <source file="ws_curve.jsfx-inc">https://raw.githubusercontent.com/KallumS/Waveshape-Drawer/409c2ee0d1e794502c94c77017681b6b611fa3c8/effects/ws_curve.jsfx-inc</source>
+        <source file="ws_dsp.jsfx-inc">https://raw.githubusercontent.com/KallumS/Waveshape-Drawer/409c2ee0d1e794502c94c77017681b6b611fa3c8/effects/ws_dsp.jsfx-inc</source>
+        <source file="ws_ui.jsfx-inc">https://raw.githubusercontent.com/KallumS/Waveshape-Drawer/409c2ee0d1e794502c94c77017681b6b611fa3c8/effects/ws_ui.jsfx-inc</source>
+      </version>
     </reapack>
 
   </category>
