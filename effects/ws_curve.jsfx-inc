@@ -1,0 +1,565 @@
+// Waveshape Drawer - the curve.
+//
+// A waveshaper is a curve: for every level that comes in (across, from -1
+// to +1, full level either way) the level that goes out (up the side, -1
+// to +1). The curve is NPTS points spread evenly across the levels in;
+// point 0 is -1, point NPTS-1 is +1, and points i and NPTS-1-i are the
+// same level either side of silence. Every edit (op_*), every brush
+// (brush_*), the mirror (sym_*), the history (hist_*), the library
+// (lib_*) and what a sine becomes (sine_*) live here. No gfx_, no spl.
+
+@init
+
+// --------------------------------------------------------------------------
+// The memory map (doubles). A buffer an fft runs on never crosses a 65536
+// boundary.
+
+function curve_setup()
+(
+  NPTS = 1024;
+  HALFN = (NPTS - 1) / 2;
+  CURVE = 0;            // the curve, NPTS
+  CLIP = 1024;          // the clipboard, clen points
+  SCR = 2048;           // a drag's start (snap_begin), and edits' copy
+  LVL = 3072;           // how often each level came in, LVLN bins (ws_dsp)
+  LVLD = 3328;          // the same, as shown (ws_ui)
+  LVLN = 256;
+  HARM = 3584;          // what a sine becomes: harmonics 1..HARMN, as levels
+  HARMN = 16;
+  WAVE = 3712;          // one cycle of it, WAVEN points
+  WAVEN = 256;
+  THUMBN = 64;
+  THUMBS = 5120;        // THUMBN per library entry, LIBN + USERN of them
+  USERUSED = 7168;      // 8 flags
+  USER = 8192;          // the user's 8 curves, NPTS each
+  USERN = 8;
+  PLAYA = 16384;        // the two curves the sound plays (ws_dsp), NPTS + 1
+  PLAYB = 17920;
+  OSMEM = 20480;        // the oversampling filters (ws_dsp)
+  SFT = 32768;          // a sine's fft, 2 * SINEN
+  SINEN = 1024;
+  HISTN = 64;
+  HIST = 65536;         // the history ring, HISTN curves
+  LIBN = 16;
+  S_LIBNAME = 300;      // library names 300..315
+  S_LIBHINT = 340;      // hints 340..355
+  S_HIST = 400;         // history names 400..463
+);
+
+// --------------------------------------------------------------------------
+// Points and levels
+
+function clamp(x, lo, hi) ( x < lo ? lo : x > hi ? hi : x; );
+function clamp_y(v) ( clamp(v, -1, 1); );
+
+// x if it is between lo and hi, else d: a damaged project can hold NaN,
+// which clamp passes on.
+function sane(x, lo, hi, d) ( x >= lo && x <= hi ? x : d; );
+
+// Point (0..NPTS-1, fractional) to the level in, and back.
+function pt_lvl(u) ( u / HALFN - 1; );
+function lvl_pt(x) ( (x + 1) * HALFN; );
+
+// The curve at a fractional point; beyond its ends it holds.
+function curve_at(u) local(i, t)
+(
+  u = clamp(u, 0, NPTS - 1);
+  i = floor(u);
+  i >= NPTS - 1 ? CURVE[NPTS - 1] : (
+    t = u - i;
+    CURVE[i] + (CURVE[i + 1] - CURVE[i]) * t;
+  );
+);
+
+// Any table of NPTS at a fractional point.
+function table_at(tab, u) local(i, t)
+(
+  u = clamp(u, 0, NPTS - 1);
+  i = floor(u);
+  i >= NPTS - 1 ? tab[NPTS - 1] : (
+    t = u - i;
+    tab[i] + (tab[i + 1] - tab[i]) * t;
+  );
+);
+
+// A deterministic number in [0, 1) for n: the same every time.
+function hash01(n) local(x)
+(
+  x = sin(n * 12.9898 + 78.233) * 43758.5453;
+  x - floor(x);
+);
+
+// The curve changed: the sound follows (ws_dsp crossfades to it), and
+// what a sine becomes is worked out again.
+function curve_touch() ( play_req = 1; sine_req = 1; thumbs_cur = 1; );
+
+// --------------------------------------------------------------------------
+// Edits: on points [a, b). Each calls curve_touch().
+
+function op_set(a, b, v) local(i)
+(
+  i = a; while (i < b) ( CURVE[i] = clamp_y(v); i += 1; );
+  curve_touch();
+);
+
+// Clean: out as it came in, the straight line from corner to corner.
+function op_clean(a, b) local(i)
+(
+  i = a; while (i < b) ( CURVE[i] = pt_lvl(i); i += 1; );
+  curve_touch();
+);
+
+function op_invert(a, b) local(i)
+(
+  i = a; while (i < b) ( CURVE[i] = -CURVE[i]; i += 1; );
+  curve_touch();
+);
+
+function op_reverse(a, b) local(i, j, t)
+(
+  i = a; j = b - 1;
+  while (i < j) ( t = CURVE[i]; CURVE[i] = CURVE[j]; CURVE[j] = t; i += 1; j -= 1; );
+  curve_touch();
+);
+
+// Louder or quieter: every level out times f.
+function op_scale(a, b, f) local(i)
+(
+  i = a; while (i < b) ( CURVE[i] = clamp_y(CURVE[i] * f); i += 1; );
+  curve_touch();
+);
+
+function op_offset(a, b, d) local(i)
+(
+  i = a; while (i < b) ( CURVE[i] = clamp_y(CURVE[i] + d); i += 1; );
+  curve_touch();
+);
+
+// Through the middle: moved up or down so the middle of [a, b) gives
+// silence - for the whole curve, silence in gives silence out.
+function op_center(a, b)
+(
+  op_offset(a, b, -table_at(CURVE, (a + b - 1) / 2));
+);
+
+// The loudest point to full level, the rest in proportion.
+function op_normalize(a, b) local(i, pk)
+(
+  pk = 0; i = a; while (i < b) ( pk = max(pk, abs(CURVE[i])); i += 1; );
+  pk > 0.000001 ? op_scale(a, b, 1 / pk);
+  curve_touch();
+);
+
+// Harder (f 2) or softer (f 0.5): the curve squeezed toward the middle of
+// [a, b) or spread from it - as turning the level into it up or down. The
+// ends hold.
+function op_squeeze(a, b, f) local(i, mid)
+(
+  memcpy(SCR, CURVE, NPTS);
+  mid = (a + b - 1) / 2;
+  i = a;
+  while (i < b) ( CURVE[i] = table_at(SCR, clamp(mid + (i - mid) * f, a, b - 1)); i += 1; );
+  curve_touch();
+);
+
+// Smooth: each point toward the average of 8 either side, twice.
+function op_smooth(a, b) local(i, k, s, n, pass)
+(
+  pass = 0;
+  while (pass < 2) (
+    memcpy(SCR, CURVE, NPTS);
+    i = a;
+    while (i < b) (
+      s = 0; n = 0; k = -8;
+      while (k <= 8) ( i + k >= 0 && i + k < NPTS ? ( s += SCR[i + k]; n += 1; ); k += 1; );
+      CURVE[i] = s / n;
+      i += 1;
+    );
+    pass += 1;
+  );
+  curve_touch();
+);
+
+// Roughen: up to 0.04 either way, a new amount every 8 points.
+function op_roughen(a, b) local(i)
+(
+  i = a;
+  while (i < b) (
+    CURVE[i] = clamp_y(CURVE[i] + (hash01(floor(i / 8) + edits * 977) * 2 - 1) * 0.04);
+    i += 1;
+  );
+  curve_touch();
+);
+
+// Steps: every level out to the nearest eighth - as a bit crusher.
+function op_steps(a, b) local(i)
+(
+  i = a; while (i < b) ( CURVE[i] = floor(CURVE[i] * 8 + 0.5) / 8; i += 1; );
+  curve_touch();
+);
+
+// Ripple: 0.08 up and down, eight times across the whole curve.
+function op_ripple(a, b) local(i)
+(
+  i = a;
+  while (i < b) (
+    CURVE[i] = clamp_y(CURVE[i] + 0.08 * sin(2 * $pi * 8 * (i - a) / (NPTS - 1)));
+    i += 1;
+  );
+  curve_touch();
+);
+
+// Rectify: the bottom of the wave turned up (an octave up); Half Rectify:
+// the bottom taken away.
+function op_rectify(a, b) local(i)
+(
+  i = a; while (i < b) ( CURVE[i] = abs(CURVE[i]); i += 1; );
+  curve_touch();
+);
+
+function op_half(a, b) local(i)
+(
+  i = a; while (i < b) ( CURVE[i] = max(0, CURVE[i]); i += 1; );
+  curve_touch();
+);
+
+// The left half made from the right: upside down (odd: the top and bottom
+// of the wave shaped alike, only odd harmonics), or as it is (even: only
+// even harmonics, octaves).
+function op_symmetric(odd) local(i)
+(
+  i = NPTS / 2;
+  while (i < NPTS) ( CURVE[NPTS - 1 - i] = odd ? -CURVE[i] : CURVE[i]; i += 1; );
+  curve_touch();
+);
+
+// The selection [a, b) made n points wide, from a: wider spreads it,
+// narrower squeezes it. What was after it follows on; the end holds its
+// last value.
+function op_resize(a, b, n) local(i, src, old, e)
+(
+  memcpy(SCR, CURVE, NPTS);
+  old = b - a;
+  n = clamp(floor(n + 0.5), 2, NPTS - a);
+  e = a + n;
+  i = a;
+  while (i < NPTS) (
+    i < e ? (
+      src = a + (i - a) * (old - 1) / max(1, n - 1);
+      CURVE[i] = table_at(SCR, src);
+    ) : (
+      src = b + (i - e);
+      CURVE[i] = SCR[min(src, NPTS - 1)];
+    );
+    i += 1;
+  );
+  curve_touch();
+  e;
+);
+
+// Drags redo from their start: the curve is kept in SCR when the drag
+// begins and put back every frame.
+function snap_begin() ( memcpy(SCR, CURVE, NPTS); );
+function snap_restore() ( memcpy(CURVE, SCR, NPTS); curve_touch(); );
+
+// Move [a, b) (as it was at snap_begin) by dp points and dv, leaving the
+// clean line behind. Returns where it now starts.
+function op_move_from(a, b, dp, dv) local(i, d, na)
+(
+  memcpy(CURVE, SCR, NPTS);
+  d = floor(dp + 0.5);
+  na = clamp(a + d, 0, NPTS - (b - a));
+  d = na - a;
+  i = a; while (i < b) ( CURVE[i] = pt_lvl(i); i += 1; );
+  i = a;
+  while (i < b) ( CURVE[i + d] = clamp_y(SCR[i] + dv); i += 1; );
+  curve_touch();
+  na;
+);
+
+// Move everything by dp points and dv; the ends hold.
+function op_move_all(dp, dv) local(i)
+(
+  i = 0;
+  while (i < NPTS) ( CURVE[i] = clamp_y(SCR[clamp(floor(i - dp + 0.5), 0, NPTS - 1)] + dv); i += 1; );
+  curve_touch();
+);
+
+function op_copy(a, b)
+(
+  clen = b - a;
+  memcpy(CLIP, CURVE + a, clen);
+);
+
+// The clipboard stretched or squeezed to fill [a, b).
+function op_paste_into(a, b) local(i, n, u, j)
+(
+  n = b - a;
+  i = 0;
+  while (i < n) (
+    clen < 2 ? CURVE[a + i] = CLIP[0] : (
+      u = i * (clen - 1) / max(1, n - 1);
+      j = floor(u);
+      CURVE[a + i] = CLIP[j] + (CLIP[min(clen - 1, j + 1)] - CLIP[j]) * (u - j);
+    );
+    i += 1;
+  );
+  curve_touch();
+);
+
+// --------------------------------------------------------------------------
+// The mirror: while it is on, what a stroke does to one half is done to
+// the other, upside down - so the curve stays symmetrical, and the sound
+// has only odd harmonics. After a stroke touched points [a, b): each is
+// copied to its partner on the other half, upside down. Where a point and
+// its partner were both touched, the half the pointer is on (right: the
+// right half) wins.
+
+function sym_side(i, right) ( right ? i >= NPTS / 2 : i < NPTS / 2; );
+
+function sym_range(a, b, right) local(i, lo, hi)
+(
+  lo = max(0, floor(a)); hi = min(NPTS, ceil(b));
+  i = lo;
+  while (i < hi) (
+    !sym_side(i, right) && (NPTS - 1 - i < lo || NPTS - 1 - i >= hi) ? CURVE[NPTS - 1 - i] = -CURVE[i];
+    i += 1;
+  );
+  i = lo;
+  while (i < hi) (
+    sym_side(i, right) ? CURVE[NPTS - 1 - i] = -CURVE[i];
+    i += 1;
+  );
+  curve_touch();
+);
+
+// --------------------------------------------------------------------------
+// Brushes: c is the point under the pointer, r the brush's radius in
+// points, w how much (0..1). The weight falls off as a raised cosine.
+
+function bweight(i, c, r) local(d)
+(
+  d = abs(i - c) / r;
+  d >= 1 ? 0 : 0.5 + 0.5 * cos($pi * d);
+);
+
+// The Pencil: the points from (p0, v0) to (p1, v1) set on a straight line.
+function brush_pencil(p0, v0, p1, v1) local(i, a, b, t)
+(
+  a = floor(min(p0, p1) + 0.5); b = floor(max(p0, p1) + 0.5);
+  a = clamp(a, 0, NPTS - 1); b = clamp(b, 0, NPTS - 1);
+  i = a;
+  while (i <= b) (
+    t = abs(p1 - p0) < 0.5 ? 1 : (i - p0) / (p1 - p0);
+    CURVE[i] = clamp_y(v0 + (v1 - v0) * clamp(t, 0, 1));
+    i += 1;
+  );
+  curve_touch();
+);
+
+function brush_toward(c, r, v, w) local(i, k)
+(
+  i = max(0, floor(c - r));
+  while (i <= min(NPTS - 1, ceil(c + r))) (
+    k = bweight(i, c, r) * w;
+    CURVE[i] = clamp_y(CURVE[i] + (v - CURVE[i]) * k);
+    i += 1;
+  );
+  curve_touch();
+);
+
+// The Eraser: toward the clean line.
+function brush_clean(c, r, w) local(i, k)
+(
+  i = max(0, floor(c - r));
+  while (i <= min(NPTS - 1, ceil(c + r))) (
+    k = bweight(i, c, r) * w;
+    CURVE[i] = CURVE[i] + (pt_lvl(i) - CURVE[i]) * k;
+    i += 1;
+  );
+  curve_touch();
+);
+
+// Louder and Quieter: away from silence or toward it, by as much as 0.02
+// a dab - up on the right half, down on the left.
+function brush_gain(c, r, w, up) local(i, d)
+(
+  i = max(0, floor(c - r));
+  while (i <= min(NPTS - 1, ceil(c + r))) (
+    d = (i >= NPTS / 2 ? 1 : -1) * (up ? 1 : -1);
+    CURVE[i] = clamp_y(CURVE[i] + 0.02 * d * w * bweight(i, c, r));
+    i += 1;
+  );
+  curve_touch();
+);
+
+// Smooth under the brush: toward the average of a few points either side.
+function brush_blur(c, r, w) local(i, k, s, n, q)
+(
+  memcpy(SCR, CURVE, NPTS);
+  q = max(1, floor(r / 4));
+  i = max(0, floor(c - r));
+  while (i <= min(NPTS - 1, ceil(c + r))) (
+    s = 0; n = 0; k = -q;
+    while (k <= q) ( i + k >= 0 && i + k < NPTS ? ( s += SCR[i + k]; n += 1; ); k += 1; );
+    CURVE[i] = SCR[i] + (s / n - SCR[i]) * w * bweight(i, c, r);
+    i += 1;
+  );
+  curve_touch();
+);
+
+// Smudge: the curve under the brush pushed along with the pointer, dp
+// points sideways and dv up or down.
+function brush_smudge(c, r, dp, dv, w) local(i, k)
+(
+  memcpy(SCR, CURVE, NPTS);
+  i = max(0, floor(c - r));
+  while (i <= min(NPTS - 1, ceil(c + r))) (
+    k = bweight(i, c, r) * w;
+    CURVE[i] = clamp_y(table_at(SCR, i - dp * k) + dv * k);
+    i += 1;
+  );
+  curve_touch();
+);
+
+// --------------------------------------------------------------------------
+// History: each step keeps the whole curve after it, HISTN in a ring.
+
+function hist_slot(n) ( HIST + ((hist_base + n) % HISTN) * NPTS; );
+
+function hist_reset(name)
+(
+  hist_base = 0; hist_n = 1; hist_cur = 0;
+  memcpy(hist_slot(0), CURVE, NPTS);
+  strcpy(S_HIST + 0, name);
+);
+
+function hist_push(name) local(n)
+(
+  hist_n = hist_cur + 1;
+  hist_n >= HISTN ? ( hist_base = (hist_base + 1) % HISTN; hist_n -= 1; hist_cur -= 1; );
+  n = hist_n;
+  memcpy(hist_slot(n), CURVE, NPTS);
+  strcpy(S_HIST + (hist_base + n) % HISTN, name);
+  hist_cur = n; hist_n = n + 1;
+);
+
+function can_undo() ( hist_cur > 0; );
+function can_redo() ( hist_cur < hist_n - 1; );
+function undo_name() ( S_HIST + (hist_base + hist_cur) % HISTN; );
+function redo_name() ( S_HIST + (hist_base + hist_cur + 1) % HISTN; );
+
+function hist_undo()
+(
+  can_undo() ? ( hist_cur -= 1; memcpy(CURVE, hist_slot(hist_cur), NPTS); curve_touch(); 1; ) : 0;
+);
+
+function hist_redo()
+(
+  can_redo() ? ( hist_cur += 1; memcpy(CURVE, hist_slot(hist_cur), NPTS); curve_touch(); 1; ) : 0;
+);
+
+// Puts back the current step (Esc during a drag).
+function hist_restore() ( memcpy(CURVE, hist_slot(hist_cur), NPTS); curve_touch(); );
+
+// --------------------------------------------------------------------------
+// The library: every curve calculated from how such a sound is made.
+
+function tanh_(x) local(e) ( x > 20 ? 1 : x < -20 ? -1 : ( e = exp(2 * x); (e - 1) / (e + 1); ); );
+
+function lib_y(id, x) local(a)
+(
+  id == 0 ? x :
+  id == 1 ? tanh_(2.5 * x) / tanh_(2.5) :
+  id == 2 ? clamp(2 * x, -1, 1) :
+  id == 3 ? 1.5 * x - 0.5 * x * x * x :
+  id == 4 ? ( tanh_(2 * x + 0.5) - tanh_(0.5) ) / ( tanh_(0.5) - tanh_(-1.5) ) :
+  id == 5 ? clamp(5 * x, -0.5, 1) :
+  id == 6 ? sin(1.5 * $pi * x) :
+  id == 7 ? abs(x) :
+  id == 8 ? max(0, x) :
+  id == 9 ? floor(x * 4 + 0.5) / 4 :
+  id == 10 ? x * x :
+  id == 11 ? 4 * x * x * x - 3 * x :
+  id == 12 ? ( a = max(0, abs(x) - 0.15) / 0.85; x < 0 ? -a : a; ) :
+  id == 13 ? x * abs(x) :
+  id == 14 ? ( x > 0 ? tanh_(3 * x) / tanh_(3) * 0.6 : x ) :
+  id == 15 ? clamp(16 * x, -1, 1) : x;
+);
+
+function lib_names()
+(
+  strcpy(S_LIBNAME + 0, "Clean");          strcpy(S_LIBHINT + 0, "No change: every level comes out as it went in.");
+  strcpy(S_LIBNAME + 1, "Soft Clip");      strcpy(S_LIBHINT + 1, "Quiet parts pass, loud parts round off gently — warm saturation, odd harmonics.");
+  strcpy(S_LIBNAME + 2, "Hard Clip");      strcpy(S_LIBHINT + 2, "Twice as loud, then flat at full level: the tops of the wave cut off square.");
+  strcpy(S_LIBNAME + 3, "Tape");           strcpy(S_LIBHINT + 3, "A gentle bend that only shows on loud parts, as tape pushed hard.");
+  strcpy(S_LIBNAME + 4, "Tube");           strcpy(S_LIBHINT + 4, "The top of the wave rounds off sooner than the bottom — warm, with even harmonics, as a tube amplifier.");
+  strcpy(S_LIBNAME + 5, "Fuzz");           strcpy(S_LIBHINT + 5, "Five times as loud, clipped hard and lopsided: the top at full level, the bottom at half.");
+  strcpy(S_LIBNAME + 6, "Wavefolder");     strcpy(S_LIBHINT + 6, "Loud parts fold back on themselves: bright and metallic, as a synth’s wavefolder.");
+  strcpy(S_LIBNAME + 7, "Octave Up");      strcpy(S_LIBHINT + 7, "The bottom of the wave turned up: the note comes out an octave higher, with a buzz.");
+  strcpy(S_LIBNAME + 8, "Half Wave");      strcpy(S_LIBHINT + 8, "Only the top half of the wave: hollow, with the octave above.");
+  strcpy(S_LIBNAME + 9, "Bit Crush");      strcpy(S_LIBHINT + 9, "Nine levels only, as an early sampler: gritty, and quiet parts vanish.");
+  strcpy(S_LIBNAME + 10, "Second Harmonic"); strcpy(S_LIBHINT + 10, "A sine comes out an octave up, pure — at any level.");
+  strcpy(S_LIBNAME + 11, "Third Harmonic"); strcpy(S_LIBHINT + 11, "At full level, a sine comes out as its third harmonic alone: an octave and a fifth up.");
+  strcpy(S_LIBNAME + 12, "Crossover");     strcpy(S_LIBHINT + 12, "A dead spot round silence, as a worn amplifier: quiet parts drop out, a buzz on fades.");
+  strcpy(S_LIBNAME + 13, "Expander");      strcpy(S_LIBHINT + 13, "Quiet parts quieter, loud parts as they were: more punch, less noise.");
+  strcpy(S_LIBNAME + 14, "Diode");         strcpy(S_LIBHINT + 14, "Only the top of the wave is squashed, the bottom left alone: a lopsided, reedy warmth.");
+  strcpy(S_LIBNAME + 15, "Square");        strcpy(S_LIBHINT + 15, "Almost everything to full level: any note becomes a square wave.");
+);
+
+function lib_load(id) local(i)
+(
+  i = 0;
+  while (i < NPTS) ( CURVE[i] = clamp_y(lib_y(id, pt_lvl(i))); i += 1; );
+  curve_touch();
+);
+
+// A thumbnail: THUMBN values across the curve.
+function thumb_build(entry) local(p, base, u)
+(
+  base = THUMBS + entry * THUMBN;
+  p = 0;
+  while (p < THUMBN) (
+    u = p * (NPTS - 1) / (THUMBN - 1);
+    base[p] = entry < LIBN ? clamp_y(lib_y(entry, pt_lvl(u))) : table_at(USER + (entry - LIBN) * NPTS, u);
+    p += 1;
+  );
+);
+
+// --------------------------------------------------------------------------
+// What a sine becomes: one cycle of a sine at full level, through Drive,
+// Bias and the curve, its silence-offset taken away as the sound's is -
+// one cycle into WAVE, its harmonics' levels into HARM (1 the note
+// itself). From the window, when the curve, Drive or Bias has changed.
+
+function sine_update() local(n, x, g, bias, y, s, k, re, im)
+(
+  sine_req = 0;
+  g = 10 ^ (slider1 / 20);
+  bias = slider2 / 100;
+  s = 0;
+  n = 0;
+  while (n < SINEN) (
+    x = sin(2 * $pi * n / SINEN) * g + bias;
+    y = curve_at(lvl_pt(x));
+    SFT[2 * n] = y; SFT[2 * n + 1] = 0;
+    s += y;
+    n += 1;
+  );
+  s /= SINEN;
+  n = 0;
+  while (n < SINEN) (
+    SFT[2 * n] -= s;
+    n % (SINEN / WAVEN) == 0 ? WAVE[n / (SINEN / WAVEN)] = SFT[2 * n];
+    n += 1;
+  );
+  fft(SFT, SINEN);
+  fft_permute(SFT, SINEN);
+  k = 1;
+  while (k <= HARMN) (
+    re = SFT[2 * k]; im = SFT[2 * k + 1];
+    HARM[k] = 2 * sqrt(re * re + im * im) / SINEN;
+    k += 1;
+  );
+  sines += 1;
+);
