@@ -17,9 +17,10 @@ KallumS/EQ-Drawer). I'm a musician, not a programmer, so please explain
 everything in musical terms (what I'll hear, which harmonics, how loud),
 with numbers you've measured.
 
-Where we are: **version 1.0**, published in `index.xml` (on the branch
+Where we are: **version 1.1** (1.0 plus Soft Clip Output), published in `index.xml` (on the branch
 `claude/waveshape-drawer-jsfx-vsa162` until I merge it). It follows the
-house style of my Good Idea repo (KallumS/Good-Idea) and Apple's HIG. It
+house style of my Good Idea repo (KallumS/Good-Idea) and Apple's HIG, and
+is AGPL 3.0, as the rest of the family. It
 has passed every test outside REAPER but has **not been run in REAPER
 yet** - if I report what happens when I load it, start there.
 

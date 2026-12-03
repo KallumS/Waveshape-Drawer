@@ -246,7 +246,8 @@ oversampling change); other sample rates; what a project keeps, and a damaged on
 new)"`): a sabotage must change behaviour; a MISSED is a gap or a dead
 sabotage - find which. 1.0's batch, 70 sabotages, is in the session
 log: eleven gaps found and closed, one run against the wrong suite,
-three dead. `bite.sh` gives
+three dead. 1.1's Soft Clip Output: 19, 18 caught, one dead (see
+2026-12-03). `bite.sh` gives
 a suite 15 minutes: a sabotage that makes a test run forever reports
 "BIT (timed out)", so keep the tests' loops bounded.
 
@@ -298,7 +299,8 @@ loaded it in REAPER yet. When the user does, what they report comes first:
 REAPER's compiler, LICE's drawing, the audio thread, and the CPU 8× takes
 are only checked there.
 
-**Left open** (none asked for yet): automatic gain (Output following
+**Left open** (none asked for yet): a true-peak limiter (Soft Clip
+Output lets a very high note peak 0.5 dB over, 0011); automatic gain (Output following
 Drive); antiderivative anti-aliasing (ADAA) as a cheaper alternative to
 oversampling; a separate curve for left and right, or mid and side; a
 curve that changes with the frequency (bands); a tone control before or
