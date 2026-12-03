@@ -399,6 +399,18 @@ g.click("Pencil")
 g.drag(at(vm, 0.9, 0.5), at(vm, 0.95, 0.5), steps=3)
 C.near(cat(fx, -0.5), call(fx, "lib_y", 4, -0.5), 1e-5, "Mirror copies only what a stroke touched: Tube's bottom elsewhere stays")
 C.near(cat(fx, -0.92), -0.5, 0.03, "and the stroke's own mirror image is there")
+call(fx, "lib_load", 0)
+g.frame()
+g.frame()
+g.click(at(vm, 0.5, 0.9))
+i = max(range(N), key=lambda k: curve(fx)[k] - lvl(k))
+C.ok(abs(curve(fx)[i] - 0.9) < 0.02 and curve(fx)[N - 1 - i] == -curve(fx)[i], "A single click of the Pencil is mirrored too")
+call(fx, "lib_load", 0)
+g.frame()   # the harmonics' words change length, and the canvas with them
+g.frame()
+g.drag(at(vm, -0.3, 0.5), at(vm, 0.3, 0.5), steps=1)
+C.ok(abs(cat(fx, 0.2) - 0.5) < 0.02 and abs(cat(fx, -0.2) + 0.5) < 0.02,
+     "A stroke across the middle: the half the pointer ends on wins, the other is its mirror image")
 
 # Select, its handles, and Move
 fx, vm, g = fresh()
@@ -665,7 +677,11 @@ for item, check in (
     fresh_soft()
     menu("Transform", item)
     C.ok(check(), f"Transform > {item}")
-    C.ok(vm.getstr(call(fx, "undo_name")) in item, f"is one step, named ({vm.getstr(call(fx, 'undo_name'))})")
+    C.eq(vm.getstr(call(fx, "undo_name")), item.split(" (")[0], f"is one step, named ({vm.getstr(call(fx, 'undo_name'))})")
+set_curve(fx, [min(1, v + 0.2) for v in soft])
+menu("Transform", "Through the Middle")
+C.ok(abs(cat(fx, 0)) < 1e-9 and abs(cat(fx, -0.5) - call(fx, "lib_y", 1, -0.5)) < 1e-3,
+     "Transform > Through the Middle: a curve lifted 0.2 is brought back down through silence")
 fresh_soft()
 call(fx, "op_scale", 0, N, 0.5)
 menu("Transform", "Normalize")

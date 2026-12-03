@@ -30,7 +30,7 @@ does.
 | `tests/eel.py` | The family's EEL2 interpreter and JSFX loader (EQ Drawer's), unchanged (0002). |
 | `tests/gfx_mock.py` | `@gfx` drawn into a Pillow image; mouse, keys and menus driven by the tests. Unchanged. |
 | `tests/check.py` | `ok`, `eq`, `near`, `done`; `load`, `curve`, `set_curve`, `call` (any script function by name), `lvl(i)`. |
-| `tools/test.sh` | The case check, then every suite (about four minutes). |
+| `tools/test.sh` | The case check, then every suite (about three minutes). |
 | `tools/case_check.py` | Fails on two names that differ only in case (EEL2 ignores case). |
 | `tools/bite.sh` | Breaks the code on purpose in a copy and runs a suite: proves a test bites. |
 | `tools/shot.py` | Screenshots (the README's, at 200%). |
@@ -225,7 +225,9 @@ WAVESHAPE_DRAWER_SAY=1 python3 tests/test_dsp.py    # passing checks too
 
 **Prove a test bites** (`tools/bite.sh "what" test_x.py "r(path, old,
 new)"`): a sabotage must change behaviour; a MISSED is a gap or a dead
-sabotage - find which. 1.0's batch is in the session log. `bite.sh` gives
+sabotage - find which. 1.0's batch, 70 sabotages, is in the session
+log: eleven gaps found and closed, one run against the wrong suite,
+three dead. `bite.sh` gives
 a suite 15 minutes: a sabotage that makes a test run forever reports
 "BIT (timed out)", so keep the tests' loops bounded.
 
@@ -244,6 +246,10 @@ a changelog in the musician's words; commit; push. Never edit a published
 The family's lessons hold (a test helper can lie; look where the case
 lives; the interpreter must be as strict as REAPER; a layout read before
 Dismiss is stale; a flag set at load hides a missing one). New here:
+
+- **A new curve moves the canvas.** The harmonics' sentence changes
+  length with the curve, and the canvas with it, on the next frame: a
+  test draws a frame after loading a curve before reading positions.
 
 - **Decimating keeps the later sample.** A half-band stage's delay is not
   its middle tap but half a top-rate sample less; counting the middle tap

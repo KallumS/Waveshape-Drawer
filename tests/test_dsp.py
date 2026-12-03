@@ -67,6 +67,7 @@ for os_ in range(4):
     C.eq(int(vm["pdc_delay"]), LAT[os_], f"Oversampling {2 ** os_ if os_ else 'off'}: REAPER is told {LAT[os_]} samples")
     fx.block(64)
     C.eq(int(vm["pdc_delay"]), LAT[os_], "and @block keeps telling it")
+    C.eq((int(vm["pdc_bot_ch"]), int(vm["pdc_top_ch"])), (0, 2), "for both channels")
     x = np.zeros(400)
     x[100] = 0.5
     L, R = run(fx, x, -x)
@@ -145,6 +146,11 @@ L, _ = run(fx, sine(500, 20000))
 y = L[12000:19680]
 C.ok(amp(y, 1000) > 0.02, f"Bias on Soft Clip: an even harmonic ({amp(y, 1000):.3f})")
 C.ok(abs(np.mean(y)) < 0.002, f"and the offset it leaves is taken away ({np.mean(y):.5f})")
+fx, vm = fresh(0, lib=8, s1=6.0206, s2=25)
+L, _ = run(fx, sine(1000, 9600, a=0.2))
+want = np.maximum(0, 2 * sine(1000, 9600, a=0.2) + 0.25)
+C.near(db(amp(L[4800:], 1000) / amp(want[4800:], 1000)), 0, 0.05,
+       f"Drive then Bias: Half Wave of 0.4 sin + 0.25, partly cut off ({amp(L[4800:], 1000):.4f}, not the whole 0.4)")
 fx, vm = fresh(2, lib=7)
 L, _ = run(fx, sine(500, 20000))
 C.ok(abs(np.mean(L[12000:19680])) < 0.002, "Octave Up: its offset too")
