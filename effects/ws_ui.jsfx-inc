@@ -1145,7 +1145,7 @@ function tools_panel(x, y, w, bottom) local(k, col, row, bx, by, tw2, yy, nv, hi
   );
   yy += sh + px(12);
   // after Output in the sound, so after it here
-  button(609, "Soft Clip", x, yy, bw("Soft Clip"), slider7 >= 0.5, 1, "Rounds off what comes out, after Mix and Output, so it never goes over full level: below −3 dB it is untouched, louder peaks bend smoothly toward full level.") ? do_action(A_SOFTCLIP);
+  button(609, "Soft Clip Output", x, yy, bw("Soft Clip Output"), slider7 >= 0.5, 1, "Rounds off what comes out, after Mix and Output, so it never goes over full level: below −3 dB it is untouched, louder peaks bend smoothly toward full level.") ? do_action(A_SOFTCLIP);
   yy += px(28) + px(12);
   tools_content = yy + tools_scroll - y;
   tools_scroll = clamp(tools_scroll, 0, max(0, tools_content - (bottom - y)));

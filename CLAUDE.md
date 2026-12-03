@@ -85,7 +85,7 @@ The family's list, all of which holds here. Read it before writing EEL2.
 - **`fft`** (REAPER's): output in REAPER's own order; `fft_permute` after
   it to read bins by frequency (`sine_update`). A buffer an `fft` runs on
   must not cross a 65536 boundary (`SFT` sits at 32768).
-- A slider set from the window (`set_slider(n, v)`, sliders 1-6): assigns
+- A slider set from the window (`set_slider(n, v)`, sliders 1-7): assigns
   `sliderN`, calls `slider_automate(2 ^ (n - 1))` and sets `sine_req` -
   `@slider` does not run by itself.
 
@@ -99,7 +99,7 @@ The family's list, all of which holds here. Read it before writing EEL2.
 | `HARM`, `WAVE` | 3584, 3712 | what a sine becomes: harmonics 1..16 (`HARMN`), one cycle (`WAVEN` = 256) |
 | `THUMBS`, `USERUSED`, `USER` | 5120, 7168, 8192 | thumbnails (64 a curve), the user's eight curves |
 | `PLAYA`, `PLAYB` | 16384, 17920 | the curve as the sound plays it, and the one crossfading in (`NPTS` + 1 each) |
-| `OSMEM` | 20480 | the oversampling: stage tables `OSS`, the samples at each rate `OSB`, the top-rate pad `PADL`/`PADR`, the plain sound's delay `DRYL`/`DRYR`, coefficients and delay lines |
+| `OSMEM` | 20480 | the oversampling: stage tables `OSS`, the samples at each rate `OSB`, the top-rate pad `PADL`/`PADR` and `PADUL`/`PADUR`, the plain sound's delay `DRYL`/`DRYR`, coefficients and delay lines; from +4096 Soft Clip Output's second way down (`SCW` write positions, `SCB` samples, delay lines in stage tables' `[12..15]`) |
 | `SFT` | 32768 | `sine_update`'s fft, `SINEN` = 1024 |
 | `HIST` | 65536 | the history ring, 64 curves |
 | `UIMEM` | 131072 | the window's: `CTL`, `CTLP`, `MENUACT` |
@@ -151,8 +151,9 @@ Per sample (`dsp_sample`):
    `play_a`→`play_b` while `xf_on`), `os_pad` samples of delay there,
    down (`os_down`) to `y_l`, `y_r`.
 5. The offset taken away: a one-pole high-pass at 5 Hz (`dc_r`).
-6. Out: `(dl + (wet − dl) · g_mix) · g_out · sw_g`. Bypass sets the
-   targets to Mix 0 and Output 1.
+6. Out: `(dl + (wet − dl) · g_mix) · g_out`, faded toward the soft-clipped
+   sound by `g_sc` while Soft Clip Output runs, then `· sw_g`. Bypass sets
+   the targets to Mix 0, Output 1 and Soft Clip off.
 
 - **The filters** (`os_design(s, taps, β)`): Kaiser half-band, β 10;
   139, 27 and 19 taps for stages 1-3; polyphase - one branch the `m` + 1
@@ -175,8 +176,20 @@ Per sample (`dsp_sample`):
   5 ms (`sw_len`); then `os_clear(os_want())` empties the filters and sets
   the new delay; 3 - wait `2 · dry_d + 8` samples while the filters fill;
   2 - fade back in over 5 ms.
-- `dsp_setup` (`@init`): the glides straight to their targets, the
-  filters designed, everything empty.
+- **Soft Clip Output** (slider 7, `t_sc`; 0011): `soft_clip(x)` is x up
+  to `SC_KNEE` (0.7), then `SC_KNEE + 0.3 · tanh((|x| − SC_KNEE)/0.3)`.
+  Without oversampling it rounds off the output itself. With it, at the
+  top rate in `os_process`: the plain sound recovered as
+  (`PADUL` − `g_bias`) · `inv_drive`, the bent sound's offset taken away
+  at the top rate (`tdy*`, `dc_rt`, always running so it is settled),
+  mixed, times `g_out`, rounded off into `SCB`, and down a second set of
+  delay lines (`os_dn` with `t + 12`, `SCW + s`) to `z_l`, `z_r`. The
+  same delay. `sc_state`: 0 off (no work); 1 filling (`dry_d` + 8
+  samples); 2 running, `g_sc` gliding to `t_sc` - and back to 0 when
+  `t_sc` is 0 and `g_sc` has reached 0, its delay lines emptied.
+- `dsp_setup` (`@init`): the glides straight to their targets (Soft Clip
+  straight to running when on: every filter is empty anyway), the filters
+  designed, everything empty.
 
 ## The window
 
@@ -189,7 +202,9 @@ Immediate mode: everything is drawn and its input read every frame in
   take the mouse and the focus, show their tooltip, and list themselves in
   `CTL`. A control is drawn only where it `fits()` whole. Ids: tools 100+,
   brush sliders 200-201, Drive/Bias/Mix/Output 210-213, library cards
-  400+, Mirror 601, Bypass 603, Levels 604, oversampling 605-608.
+  400+, Mirror 601, Bypass 603, Levels 604, oversampling 605-608, Soft
+  Clip Output 609 (in the Sound section, under Output: the bar over the
+  canvas has no room left at 560×420).
 - **Every colour is a `C_` name** from `docs/COLOUR.md`; the test fails on
   any other. Text 7:1 on its ground; `C_DIM` for secondary text,
   `C_WARN_TEXT` for warnings, `C_DISABLED` only for disabled labels.
@@ -220,7 +235,11 @@ WAVESHAPE_DRAWER_SAY=1 python3 tests/test_dsp.py    # passing checks too
 | | |
 | --- | --- |
 | `test_curve.py` | Points and levels; every edit and brush by what it promises; the mirror (a stroke either side, across the middle); Move and resize; copy and paste; the history (names, undo, redo, the 64-step ring); all 16 library curves by their shape; thumbnails; what a sine becomes (Clean, Soft Clip odd only, Second Harmonic the octave alone, Bias bringing even harmonics, the offset taken away, Drive). |
-| `test_dsp.py` | The delay at every oversampling against `pdc_delay`, to the sample; Clean flat to 20 kHz at each; Mix and Bypass exact; Drive, Bias, Output; the offset filter; aliasing at each oversampling, measured (Hard Clip, Soft Clip, Wavefolder); the harmonics panel against the real sound within 0.2 dB; glides without a corner; the crossfade without a click; switching oversampling while it plays; left and right apart; other sample rates; what a project keeps, and a damaged one; the levels counted. |
+| `test_dsp.py` | The delay at every oversampling against `pdc_delay`, to the sample; Clean flat to 20 kHz at each; Mix and Bypass exact; Drive, Bias, Output; the offset filter; aliasing at each oversampling, measured (Hard Clip, Soft Clip, Wavefolder); the harmonics panel against the real sound within 0.2 dB; glides without a corner; the crossfade without a click; switching oversampling while it plays; left and right apart; Soft Clip Output (off at first and idle, peaks at
+every oversampling, under the knee bit for bit, Drive, Bias and Mix
+recovered at the top rate, the same delay, its aliasing, fading on and off
+without a click, bit for bit once off, Bypass, left and right, an
+oversampling change); other sample rates; what a project keeps, and a damaged one; the levels counted. |
 | `test_ui.py` | Apple's HIG on every state (colours from the scheme, text 7:1 from the pixels under it, nothing off the window, controls 28 tall, none overlapping, labels fitting, ink bars) at 100-200% and three window sizes; the levels' and harmonics' drawing and words; the status line; every tool on the canvas; the mirror; the handles; Move; Esc; every tool key; every shortcut; Tab, the ring, Return, arrows; text size keys; the sliders (REAPER's, double-click to reset); the oversampling buttons and the delay they say; every menu item doing what it says, on the selection; the library and Mine; Mac and Windows wording; the writing rules. |
 
 **Prove a test bites** (`tools/bite.sh "what" test_x.py "r(path, old,
@@ -247,6 +266,13 @@ The family's lessons hold (a test helper can lie; look where the case
 lives; the interpreter must be as strict as REAPER; a layout read before
 Dismiss is stale; a flag set at load hides a missing one). New here:
 
+- **Rounding off, then filtering, lets a high note's peaks rise.** The
+  harmonics a clipper adds above hearing are what keep its peaks flat;
+  filtered away, a 7 kHz tone's peaks come back 0.5 dB over. Only a
+  true-peak limiter would hold them; a 1 kHz tone stays within 0.002 dB.
+- **One name, one thing.** The library's Soft Clip curve made a switch
+  called Soft Clip ambiguous (and a test clicking "Soft Clip" by its
+  label could find either): the switch is Soft Clip Output.
 - **A new curve moves the canvas.** The harmonics' sentence changes
   length with the curve, and the canvas with it, on the next frame: a
   test draws a frame after loading a curve before reading positions.
@@ -267,7 +293,7 @@ Dismiss is stale; a flag set at load hides a missing one). New here:
 - **A full-level test of Drive clips Clean.** Clean's ends are ±1; test a
   gain change with a quiet signal.
 
-**Not yet run in REAPER.** 1.0 has passed every test here, but no one has
+**Not yet run in REAPER.** 1.1 has passed every test here, but no one has
 loaded it in REAPER yet. When the user does, what they report comes first:
 REAPER's compiler, LICE's drawing, the audio thread, and the CPU 8× takes
 are only checked there.
