@@ -26,10 +26,10 @@
     <reapack name="Waveshape Drawer.jsfx" type="effect" desc="Waveshape Drawer">
       <version name="1.0" author="kallums" time="2026-12-03T01:00:00Z">
         <changelog><![CDATA[First release. Draw a distortion: the curve of what each level of the wave comes out as - clean is the straight line from corner to corner, a bend saturates, a flat top clips, a curve that turns back folds. Draw it with a pencil and tools like Photoshop's (Move, Select with handles to spread it or make it louder, Pencil, Brush, Line, Eraser, Smooth, Smudge, Louder and Quieter - with Photoshop's keys), with Mirror on to keep the top and bottom of the wave alike, and Edit, Transform and Shape menus (upside down, harder, softer, normalize, steps, ripple, rectify, symmetrical for odd or even harmonics). Start from 16 curves in the library - soft and hard clip, tape, tube, fuzz, a wavefolder, an octave up, a bit crusher, pure second and third harmonics, a worn amplifier's crossover, a diode, a square - or keep eight of your own. Every stroke is heard as you draw it, without clicks, over the levels coming in; under the canvas, what a sine comes out as, its harmonics, and how much distortion in words. Drive, Bias (for even harmonics), Mix, Output, Oversampling (Off, 2x, 4x, 8x) and Bypass are REAPER sliders, so they can be automated. 4x oversampling at first keeps hard clipping's out-of-tune tones 52 dB down; 1.6 ms of delay, which REAPER makes up for. Needs REAPER 7.]]></changelog>
-        <source main="main" file="Waveshape Drawer.jsfx">https://raw.githubusercontent.com/KallumS/Waveshape-Drawer/COMMIT/effects/Waveshape%20Drawer.jsfx</source>
-        <source file="ws_curve.jsfx-inc">https://raw.githubusercontent.com/KallumS/Waveshape-Drawer/COMMIT/effects/ws_curve.jsfx-inc</source>
-        <source file="ws_dsp.jsfx-inc">https://raw.githubusercontent.com/KallumS/Waveshape-Drawer/COMMIT/effects/ws_dsp.jsfx-inc</source>
-        <source file="ws_ui.jsfx-inc">https://raw.githubusercontent.com/KallumS/Waveshape-Drawer/COMMIT/effects/ws_ui.jsfx-inc</source>
+        <source main="main" file="Waveshape Drawer.jsfx">https://raw.githubusercontent.com/KallumS/Waveshape-Drawer/1262a8a2613debbc1544b418f50a8b1372db0c66/effects/Waveshape%20Drawer.jsfx</source>
+        <source file="ws_curve.jsfx-inc">https://raw.githubusercontent.com/KallumS/Waveshape-Drawer/1262a8a2613debbc1544b418f50a8b1372db0c66/effects/ws_curve.jsfx-inc</source>
+        <source file="ws_dsp.jsfx-inc">https://raw.githubusercontent.com/KallumS/Waveshape-Drawer/1262a8a2613debbc1544b418f50a8b1372db0c66/effects/ws_dsp.jsfx-inc</source>
+        <source file="ws_ui.jsfx-inc">https://raw.githubusercontent.com/KallumS/Waveshape-Drawer/1262a8a2613debbc1544b418f50a8b1372db0c66/effects/ws_ui.jsfx-inc</source>
       </version>
     </reapack>
 
