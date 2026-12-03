@@ -1,0 +1,1367 @@
+// Waveshape Drawer - the window.
+//
+// Drawn with gfx_ every frame (immediate mode): the menu bar, the message,
+// the tools on the left, the canvas in the middle (the curve over the
+// levels that come in: in across the top, out down the side), the
+// harmonics under it, the library on the right, the status line under the
+// canvas. The house scheme (docs/COLOUR.md) and Apple's HIG
+// (docs/apple-hig-review.md): text 7:1 on its ground, controls 28 points
+// tall and 12 apart, every size through px(), keyboard navigation with a
+// near-white ring, a chosen button marked by an ink bar as well as the
+// yellow, messages at the top until dismissed.
+//
+// Every control is listed each frame in CTL (id, x, y, w, h, kind) - for
+// Tab and Return, and for the tests.
+
+@init
+
+// --------------------------------------------------------------------------
+// Colours: the house scheme, unchanged.
+
+C_ACCENT = $xFFF200;  C_ACCENT_HOVER = $xFFF42E;  C_ACCENT_HELD = $xD1C600;
+C_CONTROL = $xA9AFBA; C_CONTROL_HOVER = $xC0C6CF; C_CONTROL_HELD = $x8F96A2;
+C_GROUND = $x23272E;  C_SUNKEN = $x1A1D23;        C_RULE = $x3A404A;
+C_INK = $x14171C;     C_TEXT = $xDDE1E7;          C_DIM = $xB0B6C0;
+C_DISABLED = $x8A919C; C_ROLL = $x111419;         C_BEAT = $x1E2228;
+C_MENU = $x2A2F37;    C_BAR = $x1B1F25;           C_RING = $xF2F4F7;
+C_WARN_TEXT = $xFF9E96; C_THUMB = $x6D7581;
+
+UIMEM = 131072;
+CTL = UIMEM;          // this frame's controls, 6 each, up to 256
+CTLP = CTL + 1536;    // last frame's
+MENUACT = CTLP + 1536; // action code per menu item, 1-based
+
+TOOLN = 10;
+T_MOVE = 0; T_SELECT = 1; T_PENCIL = 2; T_BRUSH = 3; T_LINE = 4; T_ERASER = 5;
+T_SMOOTH = 6; T_SMUDGE = 7; T_LOUDER = 8; T_QUIETER = 9;
+S_TOOL = 500;         // names 500..509
+S_TOOLHINT = 520;     // hints 520..529
+
+function px(n) ( floor(n * S + 0.5); );
+
+function hexset(c)
+(
+  gfx_set(((c >> 16) & 255) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255, 1);
+);
+
+function tw(str) local(w, h) ( gfx_measurestr(str, w, h); w; );
+
+function text_at(str, x, y, col) ( hexset(col); gfx_x = x; gfx_y = y; gfx_drawstr(str); );
+
+function inside(x, y, w, h) ( mx >= x && mx < x + w && my >= y && my < y + h; );
+
+// --------------------------------------------------------------------------
+// Setup
+
+function ui_tool_names()
+(
+  strcpy(S_TOOL + T_MOVE, "Move");
+  strcpy(S_TOOLHINT + T_MOVE, "Move (V) — drags the selection to other levels and up or down, leaving the clean line behind. With nothing selected, it moves the whole curve.");
+  strcpy(S_TOOL + T_SELECT, "Select");
+  strcpy(S_TOOLHINT + T_SELECT, "Select (M) — drag across the canvas to choose a range of levels. Drag a selection’s right edge to spread it wider or squeeze it, its top edge to make it louder or quieter.");
+  strcpy(S_TOOL + T_PENCIL, "Pencil");
+  strcpy(S_TOOLHINT + T_PENCIL, "Pencil (N) — draws the curve exactly where you drag.");
+  strcpy(S_TOOL + T_BRUSH, "Brush");
+  strcpy(S_TOOLHINT + T_BRUSH, "Brush (B) — paints the curve toward the pointer with a soft edge. Strength sets how far each pass goes.");
+  strcpy(S_TOOL + T_LINE, "Line");
+  strcpy(S_TOOLHINT + T_LINE, "Line (U) — drag to draw a straight line from where you start to where you let go.");
+  strcpy(S_TOOL + T_ERASER, "Eraser");
+  strcpy(S_TOOLHINT + T_ERASER, "Eraser (E) — paints back toward the clean line, where the sound goes through unchanged.");
+  strcpy(S_TOOL + T_SMOOTH, "Smooth");
+  strcpy(S_TOOLHINT + T_SMOOTH, "Smooth (R) — rounds off the curve under the brush: softer, with fewer high harmonics. Shift+R switches between Smooth and Smudge.");
+  strcpy(S_TOOL + T_SMUDGE, "Smudge");
+  strcpy(S_TOOLHINT + T_SMUDGE, "Smudge (Shift+R) — pushes the curve along with the pointer, to other levels and up or down.");
+  strcpy(S_TOOL + T_LOUDER, "Louder");
+  strcpy(S_TOOLHINT + T_LOUDER, "Louder (O) — pushes the curve under the brush away from silence: those levels come out louder. Shift+O switches to Quieter.");
+  strcpy(S_TOOL + T_QUIETER, "Quieter");
+  strcpy(S_TOOLHINT + T_QUIETER, "Quieter (Shift+O) — pulls the curve under the brush toward silence: those levels come out quieter.");
+);
+
+function ui_setup() local(h)
+(
+  ui_text = 1;
+  tool = T_PENCIL;
+  bsize = 24;
+  bstrength = 60;
+  lib_tab = 0;
+  lib_last = 0;
+  show_lvl = 1;
+  show_harm = 1;
+  mirror = 1;
+  ui_focus = -1;
+  h = file_open("/System/Library/CoreServices/SystemVersion.plist");
+  is_mac = h >= 0;
+  h >= 0 ? file_close(h);
+  strcpy(#cmd, is_mac ? "Cmd" : "Ctrl");
+  ui_tool_names();
+);
+
+function say(str, warn)
+(
+  strcpy(#msg, str);
+  msg_on = 1;
+  msg_warn = warn;
+);
+
+function ui_welcome()
+(
+  say("Draw the distortion: across is the level that comes in, up the side the level that goes out. The straight line is clean; bend it, and loud parts change more than quiet ones. Start from a curve in the library, or draw your own. Space switches between the shaped and the plain sound.", 0);
+);
+
+// After a project or preset is opened.
+function ui_loaded() local(k, i)
+(
+  ui_text != 1 && ui_text != 1.25 && ui_text != 1.5 && ui_text != 2 ? ui_text = 1;
+  tool = floor(sane(tool, 0, TOOLN - 1, T_PENCIL));
+  bsize = sane(bsize, 1, 200, 24);
+  bstrength = sane(bstrength, 1, 100, 60);
+  lib_tab = floor(sane(lib_tab, 0, 1, 0));
+  show_lvl = show_lvl >= 0.5;
+  show_harm = show_harm >= 0.5;
+  mirror = mirror >= 0.5;
+  // a damaged project can hold nonsense: a point that is not a level is
+  // the clean line's
+  i = 0; while (i < NPTS) ( CURVE[i] = sane(CURVE[i], -1, 1, pt_lvl(i)); i += 1; );
+  k = 0; while (k < USERN) ( USERUSED[k] = USERUSED[k] >= 0.5; k += 1; );
+  thumbs_built = 0;
+  curve_touch();
+  hist_reset("Open");
+  has_sel = 0;
+  lib_last = -1;
+  msg_on = 0;
+);
+
+// --------------------------------------------------------------------------
+// Controls
+
+function ctl_add(id, x, y, w, h, kind) local(e)
+(
+  ctl_n < 256 ? (
+    e = CTL + 6 * ctl_n;
+    e[0] = id; e[1] = x; e[2] = y; e[3] = w; e[4] = h; e[5] = kind;
+    ctl_n += 1;
+  );
+);
+
+// A control is hovered when the pointer is over it and nothing else is
+// being dragged.
+function hot(id, x, y, w, h) ( (ui_active < 0 || ui_active == id) && !drag_on && inside(x, y, w, h); );
+
+function tip_for(id, str)
+(
+  hover_now == id ? hover_tip = str;
+);
+
+// Controls are drawn only where they fit whole: between clip_t and clip_b.
+function fits(y, h) ( y >= clip_t - 0.5 && y + h <= clip_b + 0.5; );
+
+function focus_ring(x, y, w, h)
+(
+  hexset(C_RING);
+  gfx_rect(x - px(3), y - px(3), w + px(6), h + px(6), 0);
+  gfx_rect(x - px(2), y - px(2), w + px(4), h + px(4), 0);
+);
+
+// Width a button needs for its label.
+function bw(label) ( tw(label) + px(24); );
+
+// A push button. Returns 1 when pressed (released over it, or Return or
+// Space while it has the keyboard's focus). chosen: it is on (yellow, with
+// an ink bar under the label).
+function button(id, label, x, y, w, chosen, enabled, tip) local(h, over, held, fill, lw, clicked)
+(
+  h = px(28);
+  w = max(w, bw(label));
+  last_w = w;
+  !fits(y, h) ? ( 0; ) : (
+  over = enabled && hot(id, x, y, w, h);
+  over ? hover_now = id;
+  over && mpress ? ( ui_active = id; );
+  held = ui_active == id && mdown && over;
+  clicked = enabled && ((ui_active == id && mrelease && over) || key_act == id);
+  !enabled ? (
+    hexset(C_MENU); gfx_rect(x, y, w, h);
+    hexset(C_RULE); gfx_rect(x, y, w, h, 0);
+  ) : (
+    fill = chosen ? (held ? C_ACCENT_HELD : over ? C_ACCENT_HOVER : C_ACCENT)
+                  : (held ? C_CONTROL_HELD : over ? C_CONTROL_HOVER : C_CONTROL);
+    hexset(fill); gfx_rect(x, y, w, h);
+  );
+  gfx_x = x; gfx_y = y;
+  hexset(enabled ? C_INK : C_DISABLED);
+  gfx_drawstr(label, 1 | 4, x + w, y + h);
+  chosen ? (
+    lw = tw(label);
+    hexset(C_INK);
+    gfx_rect(x + (w - lw) / 2, y + h - px(6), lw, max(2, px(2)));
+  );
+  ui_focus == id && nav_on ? focus_ring(x, y, w, h);
+  tip_for(id, tip);
+  ctl_add(id, x, y, w, h, chosen ? 2 : enabled ? 1 : 0);
+  clicked;
+  );
+);
+
+// A slider (ui_slider: slider() is REAPER's own): its label and value on a
+// line of secondary text, the track under it. Returns the new value. Left
+// and Right arrows move it when it has the focus; a double-click puts it
+// back to dflt.
+function ui_slider(id, label, x, y, w, val, lo, hi, step, dflt, fmt, tip) local(h, ty, over, t, gx, gw, nv)
+(
+  h = px(28);
+  sprintf(#sl, fmt, val);
+  text_at(label, x, y, C_DIM);
+  text_at(#sl, x + w - tw(#sl), y, C_DIM);
+  ty = y + gfx_texth + px(4);
+  over = hot(id, x, ty, w, h);
+  over ? hover_now = id;
+  nv = val;
+  over && mpress ? (
+    ui_active = id;
+    frame_no - sl_press_frame < 12 && sl_press_id == id ? ( nv = dflt; sl_reset = 1; ) : sl_reset = 0;
+    sl_press_frame = frame_no; sl_press_id = id;
+  );
+  ui_active == id && mdown && !sl_reset ? (
+    t = clamp((mx - x) / w, 0, 1);
+    nv = lo + t * (hi - lo);
+    step > 0 ? nv = floor(nv / step + 0.5) * step;
+  );
+  ui_focus == id && key_left ? nv = max(lo, val - max(step, (hi - lo) / 50));
+  ui_focus == id && key_right ? nv = min(hi, val + max(step, (hi - lo) / 50));
+  // the track: sunken, with an edge (3:1 for a control's outline)
+  hexset(C_SUNKEN); gfx_rect(x, ty + h / 2 - px(3), w, px(6));
+  hexset(C_DISABLED); gfx_rect(x, ty + h / 2 - px(3), w, px(6), 0);
+  t = (nv - lo) / (hi - lo);
+  hexset(C_CONTROL); gfx_rect(x, ty + h / 2 - px(3), w * t, px(6));
+  gw = px(12);
+  gx = x + t * (w - gw);
+  hexset(ui_active == id && mdown ? C_ACCENT : over ? C_CONTROL_HOVER : C_CONTROL);
+  gfx_rect(gx, ty + px(4), gw, h - px(8));
+  hexset(C_INK); gfx_rect(gx, ty + px(4), gw, h - px(8), 0);
+  ui_focus == id && nav_on ? focus_ring(x, ty, w, h);
+  tip_for(id, tip);
+  ctl_add(id, x, ty, w, h, 3);
+  nv;
+);
+
+function slider_h() ( gfx_texth + px(4) + px(28); );
+
+// Text wrapped to width w, from (x, y). Returns the height it took. Each
+// line is cut at the last space that fits.
+function wrap_text(str, x, y, w, col, draw) local(pos, n, len, best, yy, c)
+(
+  len = strlen(str);
+  pos = 0;
+  yy = y;
+  while (pos < len) (
+    // skip spaces at the start of a line
+    while (pos < len && str_getchar(str, pos) == 32) ( pos += 1; );
+    best = len - pos;
+    strcpy_from(#wr, str, pos);
+    tw(#wr) > w ? (
+      best = 0;
+      n = 1;
+      while (pos + n <= len) (
+        c = str_getchar(str, pos + n);
+        c == 32 || pos + n == len ? (
+          strncpy(#wl, #wr, n);
+          tw(#wl) <= w ? best = n : n = len;
+        );
+        n += 1;
+      );
+      best == 0 ? best = len - pos;
+    );
+    strncpy(#wl, #wr, best);
+    draw ? text_at(#wl, x, yy, col);
+    yy += gfx_texth;
+    pos += best;
+  );
+  yy - y;
+);
+
+// Buttons in a row that wraps at the right edge (flow_r).
+function flow_start(x, y, r) ( flow_l = x; flow_x = x; flow_y = y; flow_r = r; );
+function flow_next(w)
+(
+  flow_x > flow_l && flow_x + w > flow_r ? ( flow_x = flow_l; flow_y += px(28) + px(12); );
+  flow_x;
+);
+function flow_done(w) ( flow_x += w + px(12); );
+
+// --------------------------------------------------------------------------
+// Menus: built as gfx_showmenu's string, with the action for each item in
+// MENUACT (numbered as REAPER numbers them: separators and submenu titles
+// take no number).
+
+function m_begin() ( strcpy(#menu, ""); m_n = 0; m_fields = 0; );
+function m_field(str) ( m_fields > 0 ? strcat(#menu, "|"); strcat(#menu, str); m_fields += 1; );
+function m_item(prefix, label, code)
+(
+  strcpy(#mi, prefix); strcat(#mi, label);
+  m_field(#mi);
+  m_n += 1;
+  MENUACT[m_n] = code;
+);
+function m_sep() ( m_field(""); );
+function m_sub(label) ( strcpy(#mi, ">"); strcat(#mi, label); m_field(#mi); );
+function m_show(x, y) local(r)
+(
+  gfx_x = x; gfx_y = y;
+  r = gfx_showmenu(#menu);
+  ui_active = -1;
+  mprev = mouse_cap & 1;
+  r > 0 && r <= m_n ? MENUACT[r] : 0;
+);
+
+// Shortcut text after a tab, as menus show them.
+function key_label(str, letter, shift)
+(
+  sprintf(#kl, shift ? "%s\t%s+Shift+%s" : "%s\t%s+%s", str, #cmd, letter);
+  #kl;
+);
+
+// --------------------------------------------------------------------------
+// Words for levels
+
+// "+0.50 (−6.0 dB)", "−0.25 (−12.0 dB)", "0.00" (real minus signs) into dst.
+function fmt_lvl(v, dst) local(db)
+(
+  abs(v) < 0.005 ? strcpy(dst, "0.00") : (
+    db = 20 * log10(abs(v));
+    v > 0 ? sprintf(dst, "+%.2f", v) : sprintf(dst, "−%.2f", -v);
+    db > -0.05 ? sprintf(#fdb, " (0.0 dB)") : sprintf(#fdb, " (−%.1f dB)", -db);
+    strcat(dst, #fdb);
+  );
+);
+
+// "+0.50", "−0.25", "0.00" into dst.
+function fmt_lv(v, dst)
+(
+  abs(v) < 0.005 ? strcpy(dst, "0.00") : v > 0 ? sprintf(dst, "+%.2f", v) : sprintf(dst, "−%.2f", -v);
+);
+
+// --------------------------------------------------------------------------
+// The selection and the range an edit works on
+
+function sel_clamp()
+(
+  has_sel ? (
+    sel_a = clamp(sel_a, 0, NPTS); sel_b = clamp(sel_b, 0, NPTS);
+    sel_a > sel_b ? ( t_ = sel_a; sel_a = sel_b; sel_b = t_; );
+    sel_b - sel_a < 2 ? has_sel = 0;
+  );
+);
+
+// ra, rb: the selection, or the whole curve.
+function rng()
+(
+  sel_clamp();
+  has_sel ? ( ra = floor(sel_a + 0.5); rb = floor(sel_b + 0.5); ) : ( ra = 0; rb = NPTS; );
+  rb - ra < 2 ? ( ra = 0; rb = NPTS; );
+);
+
+// A finished edit: a history step; the sound follows at once.
+function done(name)
+(
+  hist_push(name);
+  edits += 1;
+);
+
+// A slider set from the window: REAPER is told (and records it while
+// automation is being written). @slider does not run by itself, so what a
+// sine becomes is asked for here.
+function set_slider(n, v)
+(
+  n == 1 ? slider1 = v : n == 2 ? slider2 = v : n == 3 ? slider3 = v :
+  n == 4 ? slider4 = v : n == 5 ? slider5 = v : n == 6 ? slider6 = v : slider7 = v;
+  slider_automate(2 ^ (n - 1));
+  sine_req = 1;
+);
+
+// --------------------------------------------------------------------------
+// Doing things: every menu item, key and button ends up here.
+
+A_RESET = 1; A_KEEP = 2;
+A_UNDO = 10; A_REDO = 11; A_COPY = 13; A_PASTE = 14; A_STRAIGHTEN = 16;
+A_SELECT_ALL = 20; A_DESELECT = 21; A_MIRROR = 22;
+A_INVERT = 30; A_REVERSE = 31; A_HARDER = 32; A_SOFTER = 33; A_LOUDER = 34; A_QUIETER = 35;
+A_NORMALIZE = 36; A_CENTER = 37;
+A_SMOOTH = 50; A_ROUGHEN = 51; A_STEPS = 52; A_RIPPLE = 53; A_RECTIFY = 54; A_HALF = 55;
+A_ODD = 56; A_EVEN = 57;
+A_LEVELS = 70; A_HARMONICS = 71; A_TEXT100 = 73; A_TEXT125 = 74; A_TEXT150 = 75; A_TEXT200 = 76;
+A_BYPASS = 77; A_SOFTCLIP = 78; A_TEXT_BIGGER = 82; A_TEXT_SMALLER = 83;
+A_OS0 = 90; A_OS1 = 91; A_OS2 = 92; A_OS3 = 93;
+
+function text_size(t) ( ui_text = t; );
+
+function keep_curve() local(k, slot)
+(
+  slot = -1; k = 0;
+  while (k < USERN) ( slot < 0 && !USERUSED[k] ? slot = k; k += 1; );
+  slot < 0 ? (
+    say("Your library is full. Right-click a curve in Mine to replace it or remove it.", 1);
+  ) : (
+    memcpy(USER + slot * NPTS, CURVE, NPTS);
+    USERUSED[slot] = 1;
+    thumb_build(LIBN + slot);
+    lib_tab = 1;
+    lib_last = LIBN + slot;
+    sprintf(#t, "Kept as Curve %d in Mine.", slot + 1);
+    say(#t, 0);
+  );
+);
+
+function user_load(k)
+(
+  memcpy(CURVE, USER + k * NPTS, NPTS);
+  curve_touch();
+  has_sel = 0;
+  sprintf(#t, "Load Curve %d", k + 1);
+  done(#t);
+  lib_last = LIBN + k;
+);
+
+function lib_choose(id)
+(
+  lib_load(id);
+  has_sel = 0;
+  strcpy(#t, "Load ");
+  strcat(#t, S_LIBNAME + id);
+  done(#t);
+  lib_last = id;
+);
+
+function do_action(a)
+(
+  a == A_RESET ? ( op_clean(0, NPTS); has_sel = 0; done("Reset to Clean"); lib_last = 0; ) :
+  a == A_KEEP ? keep_curve() :
+  a == A_UNDO ? ( hist_undo() ? sel_clamp(); ) :
+  a == A_REDO ? ( hist_redo() ? sel_clamp(); ) :
+  a == A_COPY ? ( rng(); op_copy(ra, rb); ) :
+  a == A_PASTE ? (
+    clen > 0 ? ( rng(); op_paste_into(ra, rb); done("Paste"); )
+    : say("Nothing has been copied yet. Select part of the curve and copy it first.", 0);
+  ) :
+  a == A_STRAIGHTEN ? ( rng(); op_clean(ra, rb); done("Straighten"); ) :
+  a == A_SELECT_ALL ? ( sel_a = 0; sel_b = NPTS; has_sel = 1; ) :
+  a == A_DESELECT ? ( has_sel = 0; ) :
+  a == A_MIRROR ? ( mirror = !mirror; ) :
+  a == A_INVERT ? ( rng(); op_invert(ra, rb); done("Upside Down"); ) :
+  a == A_REVERSE ? ( rng(); op_reverse(ra, rb); done("Back to Front"); ) :
+  a == A_HARDER ? ( rng(); op_squeeze(ra, rb, 2); done("Harder"); ) :
+  a == A_SOFTER ? ( rng(); op_squeeze(ra, rb, 0.5); done("Softer"); ) :
+  a == A_LOUDER ? ( rng(); op_scale(ra, rb, sqrt(2)); done("Louder"); ) :
+  a == A_QUIETER ? ( rng(); op_scale(ra, rb, sqrt(0.5)); done("Quieter"); ) :
+  a == A_NORMALIZE ? ( rng(); op_normalize(ra, rb); done("Normalize"); ) :
+  a == A_CENTER ? ( rng(); op_center(ra, rb); done("Through the Middle"); ) :
+  a == A_SMOOTH ? ( rng(); op_smooth(ra, rb); done("Smooth"); ) :
+  a == A_ROUGHEN ? ( rng(); op_roughen(ra, rb); done("Roughen"); ) :
+  a == A_STEPS ? ( rng(); op_steps(ra, rb); done("Steps"); ) :
+  a == A_RIPPLE ? ( rng(); op_ripple(ra, rb); done("Ripple"); ) :
+  a == A_RECTIFY ? ( rng(); op_rectify(ra, rb); done("Rectify"); ) :
+  a == A_HALF ? ( rng(); op_half(ra, rb); done("Half Rectify"); ) :
+  a == A_ODD ? ( op_symmetric(1); done("Symmetrical, Odd"); ) :
+  a == A_EVEN ? ( op_symmetric(0); done("Symmetrical, Even"); ) :
+  a == A_LEVELS ? ( show_lvl = !show_lvl; ) :
+  a == A_HARMONICS ? ( show_harm = !show_harm; ) :
+  a == A_TEXT100 ? text_size(1) :
+  a == A_TEXT125 ? text_size(1.25) :
+  a == A_TEXT150 ? text_size(1.5) :
+  a == A_TEXT200 ? text_size(2) :
+  a == A_TEXT_BIGGER ? text_size(ui_text < 1.25 ? 1.25 : ui_text < 1.5 ? 1.5 : 2) :
+  a == A_TEXT_SMALLER ? text_size(ui_text > 1.5 ? 1.5 : ui_text > 1.25 ? 1.25 : 1) :
+  a == A_BYPASS ? set_slider(6, slider6 >= 0.5 ? 0 : 1) :
+  a == A_SOFTCLIP ? set_slider(7, slider7 >= 0.5 ? 0 : 1) :
+  a >= A_OS0 && a <= A_OS3 ? set_slider(5, a - A_OS0);
+);
+
+// --------------------------------------------------------------------------
+// The menu bar's menus
+
+function menu_file()
+(
+  m_begin();
+  m_item("", key_label("Reset to Clean", "N", 0), A_RESET);
+  m_sep();
+  m_item("", "Keep Curve in Library", A_KEEP);
+);
+
+function menu_edit()
+(
+  m_begin();
+  sprintf(#mu, "Undo %s", undo_name());
+  m_item(can_undo() ? "" : "#", key_label(can_undo() ? #mu : "Undo", "Z", 0), A_UNDO);
+  sprintf(#mr, "Redo %s", redo_name());
+  m_item(can_redo() ? "" : "#", key_label(can_redo() ? #mr : "Redo", "Z", 1), A_REDO);
+  m_sep();
+  m_item("", key_label("Copy", "C", 0), A_COPY);
+  m_item(clen > 0 ? "" : "#", key_label("Paste", "V", 0), A_PASTE);
+  m_item("", "Straighten\tDelete", A_STRAIGHTEN);
+  m_sep();
+  m_item("", key_label("Select All", "A", 0), A_SELECT_ALL);
+  m_item(has_sel ? "" : "#", key_label("Deselect", "D", 0), A_DESELECT);
+  m_sep();
+  m_item(mirror ? "!" : "", "Mirror Strokes", A_MIRROR);
+);
+
+function menu_transform()
+(
+  m_begin();
+  m_item("", key_label("Upside Down", "I", 0), A_INVERT);
+  m_item("", "Back to Front", A_REVERSE);
+  m_sep();
+  m_item("", "Harder (Twice the Drive)", A_HARDER);
+  m_item("", "Softer (Half the Drive)", A_SOFTER);
+  m_sep();
+  m_item("", "Louder (+3 dB)", A_LOUDER);
+  m_item("", "Quieter (−3 dB)", A_QUIETER);
+  m_item("", "Normalize", A_NORMALIZE);
+  m_item("", "Through the Middle", A_CENTER);
+);
+
+function menu_shape()
+(
+  m_begin();
+  m_item("", "Smooth", A_SMOOTH);
+  m_item("", "Roughen", A_ROUGHEN);
+  m_item("", "Steps (Bit Crush)", A_STEPS);
+  m_item("", "Ripple", A_RIPPLE);
+  m_sep();
+  m_item("", "Rectify (Octave Up)", A_RECTIFY);
+  m_item("", "Half Rectify", A_HALF);
+  m_sep();
+  m_item("", "Symmetrical (Odd Harmonics)", A_ODD);
+  m_item("", "Symmetrical (Even Harmonics)", A_EVEN);
+);
+
+function menu_view()
+(
+  m_begin();
+  m_item(show_lvl ? "!" : "", "Show Levels", A_LEVELS);
+  m_item(show_harm ? "!" : "", "Show Harmonics", A_HARMONICS);
+  m_sep();
+  m_sub("Text Size");
+  m_item(ui_text == 1 ? "!" : "", key_label("100%", "0", 0), A_TEXT100);
+  m_item(ui_text == 1.25 ? "!" : "", "125%", A_TEXT125);
+  m_item(ui_text == 1.5 ? "!" : "", "150%", A_TEXT150);
+  m_item(ui_text == 2 ? "!<" : "<", "200%", A_TEXT200);
+  m_item("", key_label("Bigger Text", "=", 0), A_TEXT_BIGGER);
+  m_item("", key_label("Smaller Text", "-", 0), A_TEXT_SMALLER);
+);
+
+// --------------------------------------------------------------------------
+// Keys
+
+function handle_key(c) local(cmd, shift)
+(
+  cmd = mouse_cap & 4;
+  shift = mouse_cap & 8;
+  c >= 1 && c <= 26 && cmd ? (
+    c == 26 ? do_action(shift ? A_REDO : A_UNDO) :
+    c == 25 ? do_action(A_REDO) :
+    c == 3 ? do_action(A_COPY) :
+    c == 22 ? do_action(A_PASTE) :
+    c == 1 ? do_action(A_SELECT_ALL) :
+    c == 4 ? do_action(A_DESELECT) :
+    c == 9 ? do_action(A_INVERT) :
+    c == 14 ? do_action(A_RESET);
+  ) : cmd && (c == '=' || c == '+') ? do_action(A_TEXT_BIGGER) :
+  cmd && c == '-' ? do_action(A_TEXT_SMALLER) :
+  cmd && c == '0' ? do_action(A_TEXT100) :
+  c == 9 ? (
+    // Tab and Shift+Tab move the focus
+    nav_on = 1;
+    nav_step = shift ? -1 : 1;
+  ) :
+  c == 27 ? (
+    // Esc lets go of the focus first, then of a drag, then the selection
+    ui_focus >= 0 ? ( ui_focus = -1; nav_on = 0; ) :
+    drag_on ? ( drag_cancel = 1; ) :
+    has_sel ? has_sel = 0 :
+    msg_on ? msg_on = 0;
+  ) :
+  (c == 13 || c == ' ') && ui_focus >= 0 && nav_on ? key_act = ui_focus :
+  c == ' ' ? do_action(A_BYPASS) :
+  c == 'left' ? key_left = 1 :
+  c == 'rght' ? key_right = 1 :
+  c == 'del' || c == 8 ? ( has_sel ? do_action(A_STRAIGHTEN); ) :
+  c == 'v' ? tool = T_MOVE :
+  c == 'm' ? tool = T_SELECT :
+  c == 'n' ? tool = T_PENCIL :
+  c == 'b' ? tool = T_BRUSH :
+  c == 'B' ? ( tool = tool == T_BRUSH ? T_PENCIL : T_BRUSH; ) :
+  c == 'u' ? tool = T_LINE :
+  c == 'e' ? tool = T_ERASER :
+  c == 'r' ? tool = T_SMOOTH :
+  c == 'R' ? ( tool = tool == T_SMOOTH ? T_SMUDGE : T_SMOOTH; ) :
+  c == 'o' ? tool = T_LOUDER :
+  c == 'O' ? ( tool = tool == T_LOUDER ? T_QUIETER : T_LOUDER; ) :
+  c == '[' ? bsize = max(1, floor(bsize / 1.25)) :
+  c == ']' ? bsize = min(200, ceil(bsize * 1.25)) :
+  c >= '1' && c <= '9' ? bstrength = (c - '0') * 10 :
+  c == '0' ? bstrength = 100;
+);
+
+// --------------------------------------------------------------------------
+// The canvas: the levels in across (points, -1 to +1), out up the side.
+
+function p2x(p) ( cvx + p * (cvw - 1) / (NPTS - 1); );
+function x2p(x) ( (x - cvx) * (NPTS - 1) / max(1, cvw - 1); );
+function d2y(v) ( cvy + px(6) + (1 - v) / 2 * (cvh - px(12)); );
+function y2d(y) ( clamp_y(1 - (y - cvy - px(6)) / max(1, cvh - px(12)) * 2); );
+
+function is_brush(t) ( t == T_BRUSH || t == T_ERASER || t == T_SMOOTH || t == T_SMUDGE || t == T_LOUDER || t == T_QUIETER; );
+
+// The brush's radius, in points.
+function brad() ( max(1, px(bsize) * (NPTS - 1) / max(1, cvw - 1)); );
+
+// One dab of the current brush at point c, level v. dp, dv: how far the
+// pointer moved since the last dab (Smudge).
+function dab(c, v, dp, dv) local(r, w)
+(
+  r = brad();
+  w = bstrength / 100;
+  tool == T_BRUSH ? brush_toward(c, r, v, w * 0.5) :
+  tool == T_ERASER ? brush_clean(c, r, w * 0.5) :
+  tool == T_SMOOTH ? brush_blur(c, r, w * 0.6) :
+  tool == T_SMUDGE ? brush_smudge(c, r, dp, dv, w) :
+  tool == T_LOUDER ? brush_gain(c, r, w, 1) :
+  tool == T_QUIETER ? brush_gain(c, r, w, 0);
+);
+
+// Dabs along the way from the last point to this one, a third of the
+// brush apart, so a quick stroke leaves no gaps.
+function dab_path(p0, v0, p1, v1) local(r, n, k, t, lp, lv)
+(
+  r = brad();
+  n = max(1, ceil(abs(p1 - p0) / max(1, r / 3)));
+  tool == T_SMUDGE ? n = 1;
+  k = 1; lp = p0; lv = v0;
+  while (k <= n) (
+    t = k / n;
+    dab(p0 + (p1 - p0) * t, v0 + (v1 - v0) * t, p0 + (p1 - p0) * t - lp, v0 + (v1 - v0) * t - lv);
+    lp = p0 + (p1 - p0) * t; lv = v0 + (v1 - v0) * t;
+    k += 1;
+  );
+);
+
+// While Mirror is on: a stroke's points [a, b) copied to the other half,
+// from the half the pointer is on.
+function mirror_after(a, b, p) ( mirror ? sym_range(a, b, p >= HALFN); );
+
+// Where the selection's handles are, for drawing and for the pointer.
+function handles() local(i, pk)
+(
+  pk = 0; i = floor(sel_a + 0.5);
+  while (i < floor(sel_b + 0.5)) ( abs(CURVE[i]) > abs(pk) ? pk = CURVE[i]; i += 1; );
+  h_peak = abs(pk) < 0.05 ? 0.05 : abs(pk);
+  h_rx = p2x(sel_b); h_ry = d2y(0);
+  h_tx = (p2x(sel_a) + p2x(sel_b)) / 2; h_ty = d2y(min(1, h_peak)); h_by = d2y(max(-1, -h_peak));
+);
+
+function near(x, y, hx, hy) ( abs(x - hx) <= px(8) && abs(y - hy) <= px(8); );
+
+function canvas_input() local(p, v, over, r, f, a, b)
+(
+  over = !drag_on && ui_active < 0 && inside(cvx, cvy, cvw, cvh);
+  p = clamp(x2p(mx), 0, NPTS - 1);
+  v = y2d(my);
+  pointer_p = p; pointer_v = v; pointer_on = inside(cvx, cvy, cvw, cvh);
+  hand_hover = 0;
+  has_sel && (tool == T_SELECT || tool == T_MOVE) ? handles();
+  over && has_sel && (tool == T_SELECT || tool == T_MOVE) ? (
+    near(mx, my, h_rx, h_ry) ? hand_hover = 1 :
+    near(mx, my, h_tx, h_ty) || near(mx, my, h_tx, h_by) ? hand_hover = 2;
+  );
+  over && mpress ? (
+    ui_focus = -1; nav_on = 0;
+    drag_on = 1; drag_kind = tool; drag_moved = 0;
+    d_p0 = p; d_v0 = v; d_lp = p; d_lv = v; d_x0 = mx; d_y0 = my;
+    d_edit = 0;
+    hand_hover == 1 ? ( drag_kind = 100; snap_begin(); d_a = floor(sel_a + 0.5); d_b = floor(sel_b + 0.5); ) :
+    hand_hover == 2 ? ( drag_kind = 101; snap_begin(); d_a = floor(sel_a + 0.5); d_b = floor(sel_b + 0.5); d_pk = h_peak; ) :
+    tool == T_SELECT ? ( 0; ) :
+    tool == T_MOVE ? (
+      snap_begin();
+      d_a = has_sel ? floor(sel_a + 0.5) : 0;
+      d_b = has_sel ? floor(sel_b + 0.5) : NPTS;
+      d_whole = !has_sel;
+    ) :
+    tool == T_PENCIL ? ( brush_pencil(p, v, p, v); mirror_after(p - 1, p + 2, p); d_edit = 1; ) :
+    tool == T_LINE ? ( 0; ) :
+    is_brush(tool) ? ( dab(p, v, 0, 0); mirror_after(p - brad() - 1, p + brad() + 2, p); d_edit = 1; );
+  );
+  drag_on && mdown && !drag_cancel ? (
+    abs(mx - d_x0) > 2 || abs(my - d_y0) > 2 ? drag_moved = 1;
+    drag_kind == 100 ? (
+      // the right handle: spread the selection wider or squeeze it
+      snap_restore();
+      r = op_resize(d_a, d_b, max(2, p - d_a));
+      mirror_after(0, NPTS, (d_a + d_b) / 2);
+      sel_a = d_a; sel_b = r; has_sel = 1; d_edit = 1;
+    ) :
+    drag_kind == 101 ? (
+      // the top or bottom handle: louder or quieter
+      snap_restore();
+      f = abs(v) / d_pk;
+      op_scale(d_a, d_b, f);
+      mirror_after(0, NPTS, (d_a + d_b) / 2);
+      d_edit = 1;
+    ) :
+    drag_kind == T_SELECT ? (
+      drag_moved ? ( sel_a = min(d_p0, p); sel_b = max(d_p0, p); has_sel = sel_b - sel_a >= 2; );
+    ) :
+    drag_kind == T_MOVE ? (
+      drag_moved ? (
+        d_whole ? op_move_all(p - d_p0, v - d_v0)
+        : ( r = op_move_from(d_a, d_b, p - d_p0, v - d_v0); sel_a = r; sel_b = r + d_b - d_a; );
+        mirror_after(0, NPTS, d_p0);
+        d_edit = 1;
+      );
+    ) :
+    drag_kind == T_PENCIL ? (
+      brush_pencil(d_lp, d_lv, p, v);
+      mirror_after(min(d_lp, p) - 1, max(d_lp, p) + 2, p);
+    ) :
+    drag_kind == T_LINE ? ( 0; ) :
+    is_brush(drag_kind) ? (
+      (p != d_lp || v != d_lv || drag_kind == T_SMOOTH || drag_kind == T_LOUDER || drag_kind == T_QUIETER) ? (
+        dab_path(d_lp, d_lv, p, v);
+        mirror_after(min(d_lp, p) - brad() - 1, max(d_lp, p) + brad() + 2, p);
+      );
+    );
+    d_lp = p; d_lv = v;
+  );
+  drag_on && drag_cancel ? (
+    // Esc during a drag puts it back
+    d_edit ? ( hist_restore(); d_edit = 0; );
+    drag_on = 0; drag_cancel = 0;
+  );
+  drag_on && !mdown ? (
+    drag_kind == T_LINE && drag_moved ? (
+      brush_pencil(d_p0, d_v0, p, v);
+      a = min(d_p0, p); b = max(d_p0, p);
+      mirror_after(a - 1, b + 2, p);
+      d_edit = 1;
+    );
+    drag_kind == T_SELECT && !drag_moved ? has_sel = 0;
+    d_edit ? (
+      drag_kind == 100 ? done("Spread") :
+      drag_kind == 101 ? done("Change Level") :
+      done(S_TOOL + drag_kind);
+    );
+    drag_on = 0;
+  );
+);
+
+// The grid: a line every quarter of full level, both ways; silence (0)
+// and the clean line, corner to corner, a little stronger.
+function grid_draw() local(k, x, y)
+(
+  hexset(C_BEAT);
+  k = -3;
+  while (k <= 3) (
+    k != 0 ? (
+      x = floor(p2x(lvl_pt(k / 4)));
+      gfx_rect(x, cvy, 1, cvh);
+      y = floor(d2y(k / 4));
+      gfx_rect(cvx, y, cvw, 1);
+    );
+    k += 1;
+  );
+  hexset(C_RULE);
+  gfx_rect(floor(p2x(lvl_pt(0))), cvy, 1, cvh);
+  gfx_rect(cvx, floor(d2y(0)), cvw, 1);
+  gfx_line(p2x(0), d2y(-1), p2x(NPTS - 1), d2y(1), 0);
+);
+
+// The levels that come in: how often each was heard, from LVL, as a grey
+// mountain along the bottom. From @gfx every other frame; falling back
+// slowly, so it reads steadily.
+function lvl_update() local(b, tot, f, d)
+(
+  tot = 0; b = 0; while (b < LVLN) ( tot += LVL[b]; b += 1; );
+  b = 0;
+  while (b < LVLN) (
+    f = tot > 0 ? LVL[b] / tot : 0;
+    d = f > 0 ? clamp((log10(f) + 3.5) / 3, 0.04, 1) : 0;
+    LVLD[b] = max(d, LVLD[b] - 0.02);
+    LVL[b] = 0;
+    b += 1;
+  );
+  tot > 0 ? lvl_live = 1;
+);
+
+function lvl_clear() ( memset(LVLD, 0, LVLN); lvl_live = 0; );
+
+function canvas_draw() local(x, u, y, py, xa, xb, r, k, b, d)
+(
+  hexset(C_ROLL); gfx_rect(cvx, cvy, cvw, cvh);
+  // the selection
+  has_sel ? (
+    xa = p2x(sel_a); xb = p2x(sel_b);
+    hexset(C_BAR); gfx_rect(xa, cvy, max(1, xb - xa), cvh);
+  );
+  // the levels that come in, filled from the bottom
+  show_lvl && lvl_live ? (
+    hexset(C_MENU);
+    x = 0;
+    while (x < cvw) (
+      b = clamp(floor(x * LVLN / cvw), 0, LVLN - 1);
+      d = LVLD[b];
+      d > 0 ? ( y = cvy + cvh - d * cvh * 0.6; gfx_rect(cvx + x, y, 1, cvy + cvh - y); );
+      x += 1;
+    );
+  );
+  grid_draw();
+  // the curve, two pixels thick
+  hexset(C_ACCENT);
+  x = 0;
+  while (x < cvw) (
+    u = x * (NPTS - 1) / max(1, cvw - 1);
+    y = d2y(curve_at(u));
+    x > 0 ? ( gfx_line(cvx + x - 1, py, cvx + x, y, 0); gfx_line(cvx + x - 1, py + 1, cvx + x, y + 1, 0); );
+    py = y;
+    x += 1;
+  );
+  // the selection's edges and handles
+  has_sel ? (
+    hexset(C_RING);
+    gfx_rect(xa, cvy, 1, cvh);
+    gfx_rect(min(xb, cvx + cvw - 1), cvy, 1, cvh);
+    tool == T_SELECT || tool == T_MOVE ? (
+      handles();
+      k = px(8);
+      gfx_rect(h_rx - k / 2, h_ry - k / 2, k, k);
+      gfx_rect(h_tx - k / 2, h_ty - k / 2, k, k);
+      gfx_rect(h_tx - k / 2, h_by - k / 2, k, k);
+      hexset(C_INK);
+      gfx_rect(h_rx - k / 2, h_ry - k / 2, k, k, 0);
+    );
+  );
+  // the pointer's brush, and the line being drawn
+  pointer_on && is_brush(tool) && !(drag_on && drag_kind >= 100) ? (
+    r = min(px(bsize), cvw / 2);
+    hexset(C_RING);
+    mx - r >= cvx && mx + r <= cvx + cvw && my - r >= cvy && my + r <= cvy + cvh ? gfx_circle(mx, my, r, 0, 1)
+    : gfx_rect(mx, cvy, 1, cvh);
+  );
+  drag_on && drag_kind == T_LINE ? (
+    hexset(C_RING);
+    gfx_line(p2x(d_p0), d2y(d_v0), clamp(mx, cvx, cvx + cvw - 1), d2y(y2d(my)));
+  );
+  // the frame
+  hexset(C_RULE); gfx_rect(cvx, cvy, cvw, cvh, 0);
+);
+
+// A level's label: "−1", "−½", "0", "+½", "+1".
+function half_label(k, dst)
+(
+  strcpy(dst, k == -2 ? "−1" : k == -1 ? "−½" : k == 0 ? "0" : k == 1 ? "+½" : "+1");
+);
+
+// The levels in, over the canvas.
+function ruler_draw(y) local(k, x)
+(
+  k = -2;
+  while (k <= 2) (
+    half_label(k, #rl);
+    x = p2x(lvl_pt(k / 2));
+    hexset(C_RULE); gfx_rect(x, y + gfx_texth, 1, px(4));
+    x = clamp(x - tw(#rl) / 2, cvx, cvx + cvw - tw(#rl));
+    text_at(#rl, x, y, C_DIM);
+    k += 1;
+  );
+);
+
+// The levels out, down the left of the canvas, in the gutter.
+function gutter_draw(x, w) local(k, y)
+(
+  k = 2;
+  while (k >= -2) (
+    half_label(k, #gl);
+    y = clamp(d2y(k / 2) - gfx_texth / 2, cvy, cvy + cvh - gfx_texth);
+    text_at(#gl, x + w - px(6) - tw(#gl), y, C_DIM);
+    k -= 1;
+  );
+);
+
+// --------------------------------------------------------------------------
+// What a sine becomes: one cycle of a full-level sine, in and out, and the
+// level of each of its harmonics, under the canvas.
+
+// Into #hw: how much distortion, and of which kind.
+function harm_words() local(k, a1, eo, ee, e, thd, odd)
+(
+  a1 = HARM[1];
+  eo = 0; ee = 0;
+  k = 2;
+  while (k <= HARMN) ( k % 2 ? eo += sqr(HARM[k]) : ee += sqr(HARM[k]); k += 1; );
+  e = eo + ee;
+  thd = sqrt(e) / max(a1, 0.000000001) * 100;
+  odd = e > 0 ? eo / e : 1;
+  a1 < 0.001 && e < 0.000001 ? strcpy(#hw, "A sine at full level comes out as almost nothing.") :
+  thd < 0.1 ? strcpy(#hw, "A sine at full level comes out clean: no distortion.") : (
+    a1 < 0.05 * sqrt(e) ? strcpy(#hw, "A sine at full level comes out as harmonics alone, the note itself all but gone") :
+    thd < 10 ? sprintf(#hw, "A sine at full level comes out with %.1f%% distortion", thd)
+             : sprintf(#hw, "A sine at full level comes out with %d%% distortion", floor(thd + 0.5));
+    strcat(#hw, odd > 0.999 ? ": odd harmonics only, as a symmetrical curve gives." :
+                odd > 0.8 ? ": mostly odd harmonics." :
+                odd < 0.001 ? ": even harmonics only (octaves)." :
+                odd < 0.2 ? ": mostly even harmonics (octaves)." : ": odd and even harmonics.");
+  );
+);
+
+// The panel's height for width w, or 0 when it is not shown.
+function harm_height(w)
+(
+  harm_words();
+  wrap_text(#hw, 0, 0, w, 0, 0) + px(6) + px(72) + px(4) + gfx_texth;
+);
+
+function harm_panel(x, y, w) local(th, wy, ww, bx, bw2, k, xx, yy, pxx, pyy, n, h, step, last, lx, v)
+(
+  harm_words();
+  th = wrap_text(#hw, x, y, w, C_DIM, 1);
+  wy = y + th + px(6);
+  h = px(72);
+  // one cycle: the sine at full level, faint, and what comes out
+  ww = min(floor(w / 3), px(200));
+  hexset(C_ROLL); gfx_rect(x, wy, ww, h);
+  hexset(C_RULE); gfx_rect(x, wy + h / 2, ww, 1);
+  hexset(C_THUMB);
+  n = 0;
+  while (n < WAVEN) (
+    xx = x + px(3) + n * (ww - px(6)) / (WAVEN - 1);
+    yy = wy + h / 2 - sin(2 * $pi * n / WAVEN) * (h / 2 - px(4));
+    n > 0 ? gfx_line(pxx, pyy, xx, yy, 0);
+    pxx = xx; pyy = yy;
+    n += 1;
+  );
+  hexset(C_CONTROL);
+  n = 0;
+  while (n < WAVEN) (
+    xx = x + px(3) + n * (ww - px(6)) / (WAVEN - 1);
+    yy = wy + h / 2 - clamp(WAVE[n], -1, 1) * (h / 2 - px(4));
+    n > 0 ? gfx_line(pxx, pyy, xx, yy, 0);
+    pxx = xx; pyy = yy;
+    n += 1;
+  );
+  hexset(C_RULE); gfx_rect(x, wy, ww, h, 0);
+  // the harmonics, 0 dB at the top, -90 at the bottom
+  bx = x + ww + px(12);
+  bw2 = x + w - bx;
+  hexset(C_ROLL); gfx_rect(bx, wy, bw2, h);
+  step = bw2 / HARMN;
+  hexset(C_BEAT);
+  k = 1; while (k < 3) ( gfx_rect(bx, wy + h * k / 3, bw2, 1); k += 1; );
+  hexset(C_CONTROL);
+  k = 1;
+  while (k <= HARMN) (
+    v = clamp((20 * log10(max(HARM[k], 0.0000001)) + 90) / 90, 0, 1);
+    v > 0 ? gfx_rect(bx + (k - 1) * step + px(2), wy + h - v * (h - px(2)), max(1, step - px(4)), v * (h - px(2)));
+    k += 1;
+  );
+  hexset(C_RULE); gfx_rect(bx, wy, bw2, h, 0);
+  // the harmonics' numbers under them, where they fit
+  last = -1000;
+  k = 1;
+  while (k <= HARMN) (
+    sprintf(#hn, "%d", k);
+    lx = bx + (k - 0.5) * step - tw(#hn) / 2;
+    lx >= last + px(6) && lx + tw(#hn) <= x + w ? (
+      text_at(#hn, lx, wy + h + px(4), C_DIM);
+      last = lx + tw(#hn);
+    );
+    k += 1;
+  );
+  harm_x = bx; harm_y = wy; harm_w = bw2; harm_h = h;
+);
+
+// --------------------------------------------------------------------------
+// The library panel
+
+function thumbs_update() local(k)
+(
+  !thumbs_built ? (
+    k = 0; while (k < LIBN) ( thumb_build(k); k += 1; );
+    k = 0; while (k < USERN) ( USERUSED[k] ? thumb_build(LIBN + k); k += 1; );
+    thumbs_built = 1;
+  );
+);
+
+// A thumbnail shows the curve from -1 to +1, silence a line across.
+function thumb_draw(id, x, y, w, h, chosen) local(p, base, xx, yy, pxx, pyy, top, span)
+(
+  hexset(C_ROLL); gfx_rect(x, y, w, h);
+  top = y + px(4); span = h - px(8);
+  hexset(C_BEAT); gfx_rect(x + 1, floor(top + span / 2), w - 2, 1);
+  hexset(chosen ? C_ACCENT : C_RULE); gfx_rect(x, y, w, h, 0);
+  chosen ? gfx_rect(x + 1, y + 1, w - 2, h - 2, 0);
+  base = THUMBS + THUMBN * id;
+  hexset(chosen ? C_ACCENT : C_CONTROL);
+  p = 0;
+  while (p < THUMBN) (
+    xx = x + px(3) + p * (w - px(6)) / (THUMBN - 1);
+    yy = top + (1 - clamp(base[p], -1, 1)) / 2 * span;
+    p > 0 ? gfx_line(pxx, pyy, xx, yy, 0);
+    pxx = xx; pyy = yy;
+    p += 1;
+  );
+);
+
+// A card: thumbnail and name. Returns 1 when chosen (click or Return);
+// 2 for a right-click.
+function card(id, entry, name, x, y, w, chosen, enabled, tip) local(th, h, over, res)
+(
+  th = px(40);
+  h = th + px(4) + gfx_texth;
+  over = enabled && hot(id, x, y, w, h);
+  over ? hover_now = id;
+  over && mpress ? ( ui_active = id; );
+  res = enabled && ((ui_active == id && mrelease && over) || key_act == id) ? 1 : 0;
+  over && rpress ? res = 2;
+  enabled ? thumb_draw(entry, x, y, w, th, chosen) : ( hexset(C_ROLL); gfx_rect(x, y, w, th); hexset(C_RULE); gfx_rect(x, y, w, th, 0); );
+  over && !chosen ? ( hexset(C_CONTROL_HOVER); gfx_rect(x, y, w, th, 0); );
+  text_at(name, x, y + th + px(4), enabled ? C_TEXT : C_DISABLED);
+  ui_focus == id && nav_on ? focus_ring(x, y, w, h);
+  tip_for(id, tip);
+  ctl_add(id, x, y, w, h, chosen ? 2 : enabled ? 4 : 0);
+  card_h = h;
+  res;
+);
+
+function library_panel(x, y, w, bottom) local(k, cw, col, row, cx, cy, id, first, n, r, yy, b)
+(
+  y + gfx_texth <= bottom ? text_at("Library", x, y, C_DIM);
+  yy = y + gfx_texth + px(6);
+  flow_start(x, yy, x + w);
+  b = bw("Curves"); button(300, "Curves", flow_next(b), flow_y, b, lib_tab == 0, 1, "Curves to start from: clipping, tape, tube, fuzz, a wavefolder, an octave up and more.") ? lib_tab = 0; flow_done(last_w);
+  b = bw("Mine"); button(302, "Mine", flow_next(b), flow_y, b, lib_tab == 1, 1, "Curves you have kept with Keep Curve in Library.") ? lib_tab = 1; flow_done(last_w);
+  yy = flow_y + px(28) + px(12);
+  lib_top = yy; lib_bottom = bottom;
+  cw = floor((w - px(12)) / 2);
+  first = lib_tab == 0 ? 0 : LIBN;
+  n = lib_tab == 0 ? LIBN : USERN;
+  card_h = px(40) + px(4) + gfx_texth;
+  lib_content = ceil(n / 2) * (card_h + px(12)) + (lib_tab == 1 ? px(28) + px(12) : 0);
+  lib_scroll = clamp(lib_scroll, 0, max(0, lib_content - (bottom - yy)));
+  k = 0;
+  while (k < n) (
+    col = k % 2; row = floor(k / 2);
+    cx = x + col * (cw + px(12));
+    cy = yy + row * (card_h + px(12)) - lib_scroll;
+    id = first + k;
+    lib_tab == 1 ? (
+      sprintf(#cn, USERUSED[k] ? "Curve %d" : "Empty", k + 1);
+      cy >= yy && cy + card_h <= bottom ? (
+        r = card(400 + id, id, #cn, cx, cy, cw, lib_last == id, USERUSED[k], "Your kept curve. Right-click to replace it with the current curve or remove it.");
+        r == 1 ? user_load(k);
+        r == 2 && USERUSED[k] ? (
+          m_begin();
+          m_item("", "Replace with Current Curve", 1);
+          m_item("", "Remove from Library", 2);
+          r = m_show(mx, my);
+          r == 1 ? ( memcpy(USER + k * NPTS, CURVE, NPTS); thumb_build(id); );
+          r == 2 ? ( USERUSED[k] = 0; lib_last == id ? lib_last = -1; );
+        );
+      );
+    ) : (
+      cy >= yy && cy + card_h <= bottom ? (
+        card(400 + id, id, S_LIBNAME + id, cx, cy, cw, lib_last == id, 1, S_LIBHINT + id) == 1 ? lib_choose(id);
+      );
+    );
+    k += 1;
+  );
+  lib_tab == 1 ? (
+    cy = yy + ceil(n / 2) * (card_h + px(12)) - lib_scroll;
+    cy >= yy && cy + px(28) <= bottom ? (
+      button(310, "Keep Current Curve", x, cy, w, 0, 1, "Keeps the curve in this project’s library, and in any preset you save.") ? keep_curve();
+    );
+  );
+  inside(x, yy, w, bottom - yy) && mouse_wheel != 0 ? (
+    lib_scroll -= mouse_wheel / 120 * px(40);
+    mouse_wheel = 0;
+  );
+);
+
+// --------------------------------------------------------------------------
+// The tools panel
+
+function tools_panel(x, y, w, bottom) local(k, col, row, bx, by, tw2, yy, nv, hint_h, sh)
+(
+  tools_top = y; tools_bottom = bottom;
+  sh = slider_h();
+  yy = y - tools_scroll;
+  yy >= y && yy + gfx_texth <= bottom ? text_at("Tools", x, yy, C_DIM);
+  yy += gfx_texth + px(6);
+  tw2 = floor((w - px(12)) / 2);
+  k = 0;
+  while (k < TOOLN) (
+    col = k % 2; row = floor(k / 2);
+    bx = x + col * (tw2 + px(12));
+    by = yy + row * (px(28) + px(12));
+    by >= y && by + px(28) <= bottom ? (
+      button(100 + k, S_TOOL + k, bx, by, tw2, tool == k, 1, S_TOOLHINT + k) ? tool = k;
+    );
+    k += 1;
+  );
+  yy += ceil(TOOLN / 2) * (px(28) + px(12)) + px(6);
+  is_brush(tool) ? (
+    yy >= y && yy + sh <= bottom ? (
+      bsize = ui_slider(200, "Size", x, yy, w, bsize, 1, 200, 1, 24, "%d px", "How wide the brush is. [ and ] make it smaller and bigger.");
+    );
+    yy += sh + px(12);
+    yy >= y && yy + sh <= bottom ? (
+      bstrength = ui_slider(201, "Strength", x, yy, w, bstrength, 1, 100, 1, 60, "%d%%", "How much each pass changes the curve. The number keys set it: 1 for 10%, 0 for 100%.");
+    );
+    yy += sh + px(12);
+  );
+  // the tool's hint
+  hint_h = wrap_text(S_TOOLHINT + tool, x, yy, w, C_DIM, 0);
+  yy >= y && yy + hint_h <= bottom ? wrap_text(S_TOOLHINT + tool, x, yy, w, C_DIM, 1);
+  yy += hint_h + px(12);
+  // the sound: REAPER's sliders, so they can be automated
+  yy >= y && yy + gfx_texth <= bottom ? text_at("Sound", x, yy, C_DIM);
+  yy += gfx_texth + px(6);
+  yy >= y && yy + sh <= bottom ? (
+    nv = ui_slider(210, "Drive", x, yy, w, slider1, -12, 36, 0.5, 0, "%+.1f dB", "How hard the sound is pushed into the curve: more drive reaches further out along it, where the bends are.");
+    nv != slider1 ? set_slider(1, nv);
+  );
+  yy += sh + px(12);
+  yy >= y && yy + sh <= bottom ? (
+    nv = ui_slider(211, "Bias", x, yy, w, slider2, -50, 50, 1, 0, "%+d%%", "Moves the sound up or down the curve before it is shaped, so the top and bottom of the wave bend differently: warmer, with even harmonics, as a tube amplifier.");
+    nv != slider2 ? set_slider(2, nv);
+  );
+  yy += sh + px(12);
+  yy >= y && yy + sh <= bottom ? (
+    nv = ui_slider(212, "Mix", x, yy, w, slider3, 0, 100, 1, 100, "%d%%", "How much of the shaped sound against the plain sound.");
+    nv != slider3 ? set_slider(3, nv);
+  );
+  yy += sh + px(12);
+  yy >= y && yy + sh <= bottom ? (
+    nv = ui_slider(213, "Output", x, yy, w, slider4, -24, 24, 0.5, 0, "%+.1f dB", "The level of what comes out.");
+    nv != slider4 ? set_slider(4, nv);
+  );
+  yy += sh + px(12);
+  // after Output in the sound, so after it here
+  button(609, "Soft Clip Output", x, yy, bw("Soft Clip Output"), slider7 >= 0.5, 1, "Rounds off what comes out, after Mix and Output, so it never goes over full level: below −3 dB it is untouched, louder peaks bend smoothly toward full level.") ? do_action(A_SOFTCLIP);
+  yy += px(28) + px(12);
+  tools_content = yy + tools_scroll - y;
+  tools_scroll = clamp(tools_scroll, 0, max(0, tools_content - (bottom - y)));
+  inside(x, y, w, bottom - y) && mouse_wheel != 0 ? (
+    tools_scroll -= mouse_wheel / 120 * px(40);
+    mouse_wheel = 0;
+  );
+);
+
+// --------------------------------------------------------------------------
+// The bar over the canvas
+
+function top_bar(x, y, r) local(b, q, k)
+(
+  flow_start(x, y, r);
+  b = bw("Mirror");
+  button(601, "Mirror", flow_next(b), flow_y, b, mirror, 1, "While it is on, a stroke on one half is copied to the other, upside down: the curve stays symmetrical, and the sound keeps to odd harmonics.") ? do_action(A_MIRROR);
+  flow_done(last_w);
+  // Oversampling: a label and four buttons that stay together
+  q = floor(slider5 + 0.5);
+  b = tw("Oversampling") + px(8) + bw("Off") + bw("2×") + bw("4×") + bw("8×") + 3 * px(2);
+  flow_next(b);
+  fits(flow_y, px(28)) ? (
+    gfx_x = flow_x; gfx_y = flow_y; hexset(C_DIM);
+    gfx_drawstr("Oversampling", 4, flow_x + tw("Oversampling"), flow_y + px(28));
+  );
+  flow_x += tw("Oversampling") + px(8);
+  button(605, "Off", flow_x, flow_y, bw("Off"), q == 0, 1, "No oversampling: no delay and the least work for your computer, but bright, heavy distortion can add harsh, out-of-tune tones.") ? do_action(A_OS0);
+  flow_x += last_w + px(2);
+  button(606, "2×", flow_x, flow_y, bw("2×"), q == 1, 1, "Twice as fine: most of the out-of-tune tones gone.") ? do_action(A_OS1);
+  flow_x += last_w + px(2);
+  button(607, "4×", flow_x, flow_y, bw("4×"), q == 2, 1, "Four times as fine: clean for most curves. The default.") ? do_action(A_OS2);
+  flow_x += last_w + px(2);
+  button(608, "8×", flow_x, flow_y, bw("8×"), q == 3, 1, "Eight times as fine: the cleanest, for hard clipping and folding; the most work for your computer.") ? do_action(A_OS3);
+  flow_done(last_w);
+  b = bw("Bypass");
+  button(603, "Bypass", flow_next(b), flow_y, b, slider6 >= 0.5, 1, "The plain sound, to compare. Space does the same.") ? do_action(A_BYPASS);
+  flow_done(last_w);
+  b = bw("Levels");
+  button(604, "Levels", flow_next(b), flow_y, b, show_lvl, 1, "Shows how often each level comes in, as a grey mountain along the bottom of the canvas: the part of the curve the sound uses.") ? do_action(A_LEVELS);
+  flow_done(last_w);
+  top_h = flow_y + px(28) - y;
+);
+
+// --------------------------------------------------------------------------
+// The menu bar and the message
+
+function menu_bar() local(x, k, w, lab, a, h, over)
+(
+  h = px(28);
+  hexset(C_BAR); gfx_rect(0, 0, gfx_w, h);
+  x = px(8);
+  k = 0;
+  while (k < 5) (
+    lab = k == 0 ? "File" : k == 1 ? "Edit" : k == 2 ? "Transform" : k == 3 ? "Shape" : "View";
+    w = tw(lab) + px(20);
+    over = hot(700 + k, x, 0, w, h);
+    over ? hover_now = 700 + k;
+    over ? ( hexset(C_RULE); gfx_rect(x, 0, w, h); );
+    gfx_x = x; gfx_y = 0; hexset(C_TEXT);
+    gfx_drawstr(lab, 1 | 4, x + w, h);
+    ui_focus == 700 + k && nav_on ? focus_ring(x, px(3), w, h - px(6));
+    ctl_add(700 + k, x, 0, w, h, 5);
+    (over && mpress) || key_act == 700 + k ? (
+      k == 0 ? menu_file() : k == 1 ? menu_edit() : k == 2 ? menu_transform() : k == 3 ? menu_shape() : menu_view();
+      a = m_show(x, h);
+      a > 0 ? do_action(a);
+    );
+    x += w;
+    k += 1;
+  );
+);
+
+function message(y, w) local(bwid, h, x, th)
+(
+  bwid = bw("Dismiss");
+  x = px(12);
+  th = wrap_text(#msg, x, y, w - bwid - px(24) - x, 0, 0);
+  h = max(px(28), th);
+  wrap_text(#msg, x, y + (h - th) / 2, w - bwid - px(24) - x, msg_warn ? C_WARN_TEXT : C_TEXT, 1);
+  button(800, "Dismiss", w - px(12) - bwid, y + (h - px(28)) / 2, bwid, 0, 1, "Hides this message.") ? msg_on = 0;
+  h;
+);
+
+// --------------------------------------------------------------------------
+// The status line
+
+function status_line(x, y, w, draw) local(ms)
+(
+  pointer_on ? (
+    fmt_lvl(pt_lvl(pointer_p), #sa); fmt_lvl(pointer_v, #sb);
+    sprintf(#st, "In %s, out %s.", #sa, #sb);
+  ) : (
+    ms = dsp_latency() / srate * 1000;
+    os_k == 0 ? strcpy(#st, "No oversampling: no delay.") :
+    sprintf(#st, "%d× oversampling: %.1f ms of delay, which REAPER makes up for.", 2 ^ os_k, ms);
+    slider6 >= 0.5 ? strcat(#st, " Bypassed: you hear the plain sound.");
+  );
+  has_sel ? (
+    fmt_lv(pt_lvl(sel_a), #sa); fmt_lv(pt_lvl(sel_b - 1), #sb);
+    sprintf(#st2, " Selected: in %s to %s.", #sa, #sb);
+    strcat(#st, #st2);
+  );
+  wrap_text(#st, x, y, w, C_DIM, draw);
+);
+
+// --------------------------------------------------------------------------
+// Tooltip, last, over everything
+
+function tooltip() local(w, h, x, y, lw)
+(
+  hover_now >= 0 && hover_now == hover_last ? hover_frames += 1 : hover_frames = 0;
+  hover_last = hover_now;
+  hover_frames > 15 && hover_tip > 0 && !drag_on && !mdown ? (
+    lw = min(gfx_w - px(40), px(420));
+    h = wrap_text(hover_tip, 0, 0, lw, 0, 0) + px(12);
+    w = lw + px(16);
+    x = clamp(mx + px(12), 0, gfx_w - w);
+    y = my + px(20);
+    y + h > gfx_h ? y = my - h - px(8);
+    y = max(0, y);
+    hexset(C_MENU); gfx_rect(x, y, w, h);
+    hexset(C_RULE); gfx_rect(x, y, w, h, 0);
+    wrap_text(hover_tip, x + px(8), y + px(6), lw, C_TEXT, 1);
+  );
+);
+
+// --------------------------------------------------------------------------
+// A frame
+
+function ui_frame() local(m, y, lw, rw, k, i, show_lib, c, top, gw, low, half, hh)
+(
+  frame_no += 1;
+  S = ui_text * max(1, gfx_ext_retina);
+  gfx_ext_retina == 0 ? gfx_ext_retina = 1;
+  gfx_setfont(1, "Arial", px(13));
+  gfx_clear = ((C_GROUND >> 16) & 255) + ((C_GROUND >> 8) & 255) * 256 + (C_GROUND & 255) * 65536;
+  hexset(C_GROUND); gfx_rect(0, 0, gfx_w, gfx_h);
+  // input: the pointer's edges, then keys
+  mx = mouse_x; my = mouse_y;
+  mdown = mouse_cap & 1;
+  mpress = mdown && !mprev;
+  mrelease = !mdown && mprev;
+  rpress = (mouse_cap & 2) && !rprev;
+  mprev = mdown; rprev = mouse_cap & 2;
+  !mdown && !mrelease ? ui_active = -1;
+  key_act = -1; key_left = 0; key_right = 0; nav_step = 0;
+  while ((c = gfx_getchar()) > 0) ( handle_key(c); );
+  // Tab: the next (or last) control in last frame's order
+  nav_step != 0 ? (
+    k = -1; i = 0;
+    while (i < ctlp_n) ( CTLP[6 * i] == ui_focus ? k = i; i += 1; );
+    ctlp_n > 0 ? (
+      k = k < 0 ? (nav_step > 0 ? 0 : ctlp_n - 1) : (k + nav_step + ctlp_n) % ctlp_n;
+      ui_focus = CTLP[6 * k];
+    );
+  );
+  thumbs_update();
+  frame_no % 2 == 0 ? lvl_update();
+  sine_req ? sine_update();
+  ctl_n = 0;
+  hover_now = -1; hover_tip = 0;
+  m = px(12);
+  clip_t = 0; clip_b = gfx_h - m;
+  // layout
+  y = px(28) + m;
+  msg_on ? ( y += message(y, gfx_w) + m; );
+  top = y;
+  lw = max(bw("Quieter"), bw("Pencil")) * 2 + m;
+  lw = max(lw, px(200));
+  rw = px(240);
+  gw = tw("−1") + px(10);
+  // Wide: tools, canvas and library side by side. Narrow: the canvas
+  // across the top, tools and library under it, each scrolling.
+  stacked = gfx_w - lw - 3 * m - gw < px(320);
+  show_lib = stacked ? gfx_w - 3 * m >= 2 * px(200) : gfx_w - lw - rw - 4 * m - gw >= px(320);
+  cvx = (stacked ? m : m + lw + m) + gw;
+  cvw = (show_lib && !stacked ? gfx_w - m - rw - m : gfx_w - m) - cvx;
+  top_bar(cvx - gw, top, cvx + cvw);
+  ruler_y = top + top_h + m;
+  cvy = ruler_y + gfx_texth + px(6);
+  status_line(0, 0, cvw, 0);
+  status_h = max(gfx_texth, wrap_text(#st, 0, 0, cvw, 0, 0));
+  cvh = gfx_h - m - status_h - m - cvy;
+  // the harmonics under the status line, where the canvas can spare it
+  harm_on = 0;
+  show_harm && !stacked ? (
+    hh = harm_height(cvw);
+    cvh - hh - m >= px(200) ? ( harm_on = 1; cvh -= hh + m; );
+  );
+  stacked ? cvh = min(cvh, max(px(110), (gfx_h - cvy) * 0.45));
+  cv_ok = cvh >= px(60) && cvw >= px(60);
+  cv_ok ? (
+    canvas_input();
+    sel_clamp();
+    ruler_draw(ruler_y);
+    gutter_draw(cvx - gw, gw);
+    canvas_draw();
+    status_line(cvx, cvy + cvh + m, cvw, 1);
+    harm_on ? harm_panel(cvx, cvy + cvh + m + status_h + m, cvw);
+  ) : pointer_on = 0;
+  low = stacked ? cvy + max(0, cvh) + m + status_h + m : top;
+  half = floor((gfx_w - 3 * m) / 2);
+  stacked ? (
+    show_lib ? (
+      tools_panel(m, low, half, gfx_h - m);
+      library_panel(m + half + m, low, half, gfx_h - m);
+    ) : tools_panel(m, low, gfx_w - 2 * m, gfx_h - m);
+  ) : (
+    tools_panel(m, top, lw, gfx_h - m);
+    show_lib ? library_panel(gfx_w - m - rw, top, rw, gfx_h - m);
+  );
+  mouse_wheel = 0;
+  menu_bar();
+  tooltip();
+  // keep this frame's controls for Tab
+  memcpy(CTLP, CTL, 6 * ctl_n);
+  ctlp_n = ctl_n;
+);

@@ -1,0 +1,413 @@
+// Waveshape Drawer - the sound.
+//
+// Every sample that comes in is turned up by Drive, moved by Bias, and
+// looked up on the curve: where it lands across, the curve says how loud
+// it goes out. That bends the wave, and the bend is the distortion.
+//
+// A bend adds harmonics, and harmonics above half the sample rate fold
+// back down as tones that are not in tune with anything (aliasing). So
+// the sound is first made 2, 4 or 8 times as fine (oversampling: each
+// step doubles the rate with a half-band filter), bent there, and brought
+// back down through the same filters, which take away everything above
+// the top of hearing first. The filters are linear phase: every frequency
+// is delayed alike, by the latency REAPER is told (pdc_delay) and makes up
+// for. The plain sound, for Mix, is delayed by just as much.
+//
+// The sound plays one of two copies of the curve (PLAYA, PLAYB). When the
+// curve changes, the new one is copied into the other and the two are
+// crossfaded, so drawing never clicks. Drive, Bias, Mix, Output and Bypass
+// glide; changing the oversampling dips the sound for about 15 ms rather
+// than click. No gfx_.
+
+@init
+
+// Soft Clip (slider 7) rounds off whatever comes out - after Mix and
+// Output - so it never goes over full level: below SC_KNEE it is
+// untouched, above it bends smoothly toward 1. It runs at the top rate
+// too, or it would add out-of-tune tones of its own: there the plain
+// sound is recovered from what went up ((u - Bias) / Drive, the filters
+// being linear and passing a steady level exactly), mixed with the bent
+// sound (its offset taken away at the top rate), turned up or down by
+// Output, rounded off, and brought down through a second set of down
+// filters. Same delay; no more work while it is off.
+
+// The filters: stage s (0, 1, 2) doubles the rate from 2^s to 2^(s+1)
+// times. Each is a half-band filter of ST_N taps, Kaiser-windowed, whose
+// taps alternate with zeros: only the ST_M + 1 distinct taps of one branch
+// are kept (G), the other branch being the middle tap alone.
+
+function i0(x) local(s, t, k)
+(
+  s = 1; t = 1; k = 1;
+  while (t > 0.000000000001 * s && k < 60) ( t *= sqr(x / (2 * k)); s += t; k += 1; );
+  s;
+);
+
+function os_design(s, taps, beta) local(t, gp, m, len, p, o, n, h, sum, w)
+(
+  t = OSS + s * 16;
+  m = (taps - 3) / 4;
+  len = 2 * m + 2;
+  gp = t[0];
+  sum = 0;
+  p = 0;
+  while (p <= m) (
+    n = 2 * p;
+    o = n - (2 * m + 1);
+    w = i0(beta * sqrt(max(0, 1 - sqr(2 * n / (taps - 1) - 1)))) / i0(beta);
+    h = 0.5 * sin($pi * o / 2) / ($pi * o / 2) * w;
+    gp[p] = 2 * h;
+    sum += 4 * h;
+    p += 1;
+  );
+  // the branch adds to exactly 1, so a steady level stays exactly steady
+  p = 0; while (p <= m) ( gp[p] /= sum; p += 1; );
+  t[1] = m; t[2] = len; t[11] = taps;
+);
+
+// Where everything lives, and the three stages' filters.
+function os_mem() local(s, t, base)
+(
+  OSS = OSMEM;          // 3 stages' tables, 16 each
+  OSB = OSMEM + 64;     // the samples at each rate: level j at OSB + 32j
+  PADL = OSMEM + 192;   // the top rate's alignment delay, 16 each
+  PADR = OSMEM + 208;
+  PADUL = OSMEM + 224;  // the same for what went up (Soft Clip)
+  PADUR = OSMEM + 240;
+  DRYL = OSMEM + 256;   // the plain sound's delay, 256 each (twice 128)
+  DRYR = OSMEM + 512;
+  base = OSMEM + 1024;  // coefficients and the stages' delay lines
+  s = 0;
+  while (s < 3) (
+    t = OSS + s * 16;
+    t[0] = base; base += 64;
+    // six delay lines: up (left, right), down's two branches (left, right)
+    t[3] = base; t[4] = base + 160; t[6] = base + 320; t[7] = base + 480;
+    t[8] = base + 640; t[9] = base + 800;
+    base += 960;
+    s += 1;
+  );
+  // Soft Clip's second way down: write positions, the samples at each
+  // rate, and four delay lines a stage (t[12..15])
+  SCW = OSMEM + 4096;
+  SCB = OSMEM + 4112;
+  base = OSMEM + 4352;
+  s = 0;
+  while (s < 3) (
+    t = OSS + s * 16;
+    t[12] = base; t[13] = base + 160; t[14] = base + 320; t[15] = base + 480;
+    base += 640;
+    s += 1;
+  );
+  os_design(0, 139, 10);
+  os_design(1, 27, 10);
+  os_design(2, 19, 10);
+);
+
+// The latency, in samples, of k stages (0 for none): each stage delays by
+// its middle tap on the way up, and by one sample less on the way down (it
+// keeps every second sample, the later of each pair). Rounded up to a
+// whole sample; the rest is made up at the top rate (os_pad).
+function os_lat_exact(k) local(s, t, l)
+(
+  l = 0; s = 0;
+  while (s < k) ( t = OSS + s * 16; l += (t[11] - 2) / 2 ^ (s + 1); s += 1; );
+  l;
+);
+function os_latency(k) ( ceil(os_lat_exact(k) - 0.000001); );
+
+// Silence in every delay line, for k stages.
+function os_clear(k) local(s, t)
+(
+  s = 0;
+  while (s < 3) (
+    t = OSS + s * 16;
+    memset(t[3], 0, 960);
+    memset(t[12], 0, 640);
+    t[5] = 0; t[10] = 0; SCW[s] = 0;
+    s += 1;
+  );
+  memset(OSB, 0, 128);
+  memset(SCB, 0, 128);
+  memset(PADL, 0, 64);
+  memset(DRYL, 0, 512);
+  os_k = k;
+  os_pad = floor((os_latency(k) - os_lat_exact(k)) * 2 ^ k + 0.5);
+  dry_d = os_latency(k);
+  pad_w = 0; dry_w = 0;
+  dcxl = 0; dcxr = 0; dcyl = 0; dcyr = 0;
+  // the offset filter at the top rate, for Soft Clip
+  dc_rt = exp(-2 * $pi * 5 / (srate * 2 ^ k));
+  tdxl = 0; tdxr = 0; tdyl = 0; tdyr = 0;
+);
+
+// Up one stage: one sample in (left, right), two out - ue_l, ue_r first,
+// then uo_l, uo_r.
+function os_up(s, xl, xr) local(t, gp, m, len, w, bl, br, kl, kr, p, al, ar)
+(
+  t = OSS + s * 16;
+  gp = t[0]; m = t[1]; len = t[2]; bl = t[3]; br = t[4]; w = t[5];
+  bl[w] = xl; bl[w + len] = xl;
+  br[w] = xr; br[w + len] = xr;
+  kl = bl + w + len; kr = br + w + len;
+  al = 0; ar = 0; p = 0;
+  loop(m + 1,
+    al += gp[p] * (kl[-p] + kl[p + 1 - len]);
+    ar += gp[p] * (kr[-p] + kr[p + 1 - len]);
+    p += 1;
+  );
+  ue_l = al; ue_r = ar;
+  uo_l = kl[-m]; uo_r = kr[-m];
+  t[5] = (w + 1) % len;
+);
+
+// Down one stage: two samples in (the earlier al, ar, then bl, br), one
+// out: dn_l, dn_r. rp points at the four delay lines (t + 6, or Soft
+// Clip's t + 12), wp at their write position (t + 10, or SCW + s).
+function os_dn(s, rp, wp, xal, xar, xbl, xbr) local(t, gp, m, len, w, ral, rar, rbl, rbr, kal, kar, kbl, kbr, p, yl, yr)
+(
+  t = OSS + s * 16;
+  gp = t[0]; m = t[1]; len = t[2]; w = wp[0];
+  ral = rp[0]; rar = rp[1]; rbl = rp[2]; rbr = rp[3];
+  ral[w] = xal; ral[w + len] = xal; rar[w] = xar; rar[w + len] = xar;
+  rbl[w] = xbl; rbl[w + len] = xbl; rbr[w] = xbr; rbr[w + len] = xbr;
+  kal = ral + w + len; kar = rar + w + len;
+  kbl = rbl + w + len; kbr = rbr + w + len;
+  yl = 0; yr = 0; p = 0;
+  loop(m + 1,
+    yl += gp[p] * (kbl[-p] + kbl[p + 1 - len]);
+    yr += gp[p] * (kbr[-p] + kbr[p + 1 - len]);
+    p += 1;
+  );
+  dn_l = 0.5 * (kal[-m] + yl);
+  dn_r = 0.5 * (kar[-m] + yr);
+  wp[0] = (w + 1) % len;
+);
+
+// Soft Clip's curve: untouched up to SC_KNEE, then bending smoothly
+// toward full level (a tanh, which starts as straight as the line it
+// leaves), never reaching past it.
+SC_KNEE = 0.7;
+function soft_clip(x) local(a)
+(
+  a = abs(x);
+  a <= SC_KNEE ? x : (
+    a = SC_KNEE + (1 - SC_KNEE) * tanh_((a - SC_KNEE) / (1 - SC_KNEE));
+    x < 0 ? -a : a;
+  );
+);
+
+// The curve the sound plays, at level x: between its points, a straight
+// line; beyond its ends, it holds. While a new curve crossfades in, both.
+function shape(x) local(u, i, f, a, b)
+(
+  u = clamp((x + 1) * HALFN, 0, NPTS - 1);
+  i = floor(u); f = u - i;
+  a = play_a[i] + (play_a[i + 1] - play_a[i]) * f;
+  xf_on ? (
+    b = play_b[i] + (play_b[i + 1] - play_b[i]) * f;
+    a + (b - a) * xf_t;
+  ) : a;
+);
+
+// One sample in (left, right) through the oversampling and the curve:
+// y_l, y_r out, os_latency(os_k) samples later.
+function os_process(xl, xr) local(s, src, dst, i, n, p, t, sc, wl, wr, ul, ur)
+(
+  os_k == 0 ? (
+    y_l = shape(xl); y_r = shape(xr);
+  ) : (
+    OSB[0] = xl; OSB[1] = xr;
+    s = 0;
+    while (s < os_k) (
+      src = OSB + 32 * s; dst = src + 32;
+      i = 0;
+      loop(2 ^ s,
+        os_up(s, src[2 * i], src[2 * i + 1]);
+        dst[4 * i] = ue_l; dst[4 * i + 1] = ue_r; dst[4 * i + 2] = uo_l; dst[4 * i + 3] = uo_r;
+        i += 1;
+      );
+      s += 1;
+    );
+    // the bend, at the top rate, then os_pad samples' delay to line up
+    src = OSB + 32 * os_k;
+    n = 2 ^ os_k;
+    i = 0;
+    sc = SCB + 32 * os_k;
+    loop(n,
+      PADUL[pad_w] = src[2 * i]; PADUL[pad_w + 8] = PADUL[pad_w];
+      PADUR[pad_w] = src[2 * i + 1]; PADUR[pad_w + 8] = PADUR[pad_w];
+      PADL[pad_w] = shape(src[2 * i]); PADL[pad_w + 8] = PADL[pad_w];
+      PADR[pad_w] = shape(src[2 * i + 1]); PADR[pad_w + 8] = PADR[pad_w];
+      p = pad_w + 8 - os_pad;
+      src[2 * i] = PADL[p]; src[2 * i + 1] = PADR[p];
+      // the bent sound's offset taken away here too, always, so Soft
+      // Clip finds it settled whenever it starts
+      wl = PADL[p] - tdxl + dc_rt * tdyl; tdxl = PADL[p]; tdyl = abs(wl) < 0.000000000001 ? 0 : wl;
+      wr = PADR[p] - tdxr + dc_rt * tdyr; tdxr = PADR[p]; tdyr = abs(wr) < 0.000000000001 ? 0 : wr;
+      sc_state > 0 ? (
+        ul = (PADUL[p] - g_bias) * inv_drive; ur = (PADUR[p] - g_bias) * inv_drive;
+        sc[2 * i] = soft_clip((ul + (tdyl - ul) * g_mix) * g_out);
+        sc[2 * i + 1] = soft_clip((ur + (tdyr - ur) * g_mix) * g_out);
+      );
+      pad_w = (pad_w + 1) % 8;
+      i += 1;
+    );
+    s = os_k - 1;
+    while (s >= 0) (
+      t = OSS + s * 16;
+      src = OSB + 32 * (s + 1); dst = OSB + 32 * s;
+      i = 0;
+      loop(2 ^ s,
+        os_dn(s, t + 6, t + 10, src[4 * i], src[4 * i + 1], src[4 * i + 2], src[4 * i + 3]);
+        dst[2 * i] = dn_l; dst[2 * i + 1] = dn_r;
+        i += 1;
+      );
+      sc_state > 0 ? (
+        src = SCB + 32 * (s + 1); dst = SCB + 32 * s;
+        i = 0;
+        loop(2 ^ s,
+          os_dn(s, t + 12, SCW + s, src[4 * i], src[4 * i + 1], src[4 * i + 2], src[4 * i + 3]);
+          dst[2 * i] = dn_l; dst[2 * i + 1] = dn_r;
+          i += 1;
+        );
+      );
+      s -= 1;
+    );
+    y_l = OSB[0]; y_r = OSB[1];
+    z_l = SCB[0]; z_r = SCB[1];
+  );
+);
+
+// --------------------------------------------------------------------------
+// Setting up, and each block
+
+// The oversampling the slider asks for: 0 (none) to 3 stages (8 times).
+function os_want() ( clamp(floor(slider5 + 0.5), 0, 3); );
+
+// The curve as the sound plays it: NPTS points and one more, the last
+// again, so a level at the very top needs no special case.
+function play_copy(dst) ( memcpy(dst, CURVE, NPTS); dst[NPTS] = CURVE[NPTS - 1]; );
+
+function dsp_targets()
+(
+  t_drive = 10 ^ (slider1 / 20);
+  t_bias = slider2 / 100;
+  t_mix = slider6 >= 0.5 ? 0 : slider3 / 100;
+  t_out = slider6 >= 0.5 ? 1 : 10 ^ (slider4 / 20);
+  t_sc = slider7 >= 0.5 && slider6 < 0.5;
+);
+
+// At @init: the filters for any rate, silence in every buffer, the curve
+// copied in, everything where the sliders say (no glide).
+function dsp_setup()
+(
+  os_mem();
+  os_clear(os_want());
+  play_a = PLAYA; play_b = PLAYB;
+  play_copy(play_a);
+  play_req = 0; xf_on = 0;
+  dsp_targets();
+  g_drive = t_drive; g_bias = t_bias; g_mix = t_mix; g_out = t_out;
+  h_drive = t_drive; h_bias = t_bias; h_mix = t_mix; h_out = t_out;
+  // Soft Clip from the start: every filter is empty, so nothing to wait for
+  g_sc = t_sc; h_sc = t_sc; sc_state = t_sc ? 2 : 0;
+  // a glide's step: two smoothings of 5 ms each, one after the other, so
+  // a glide starts and ends without a corner; most of the way in 20 ms
+  k_glide = 1 - exp(-1 / (0.005 * srate));
+  dc_r = exp(-2 * $pi * 5 / srate);
+  xf_len = floor(0.01 * srate);
+  sw_len = floor(0.005 * srate);
+  sw_state = 0; sw_g = 1; sw_t = 1;
+  memset(LVL, 0, LVLN);
+);
+
+function dsp_latency() ( os_latency(os_k); );
+
+// In @block: REAPER told the latency; a changed curve copied in to
+// crossfade to; the sliders' targets.
+function dsp_block()
+(
+  pdc_delay = dsp_latency();
+  pdc_bot_ch = 0; pdc_top_ch = 2;
+  dsp_targets();
+  play_req && !xf_on ? (
+    play_req = 0;
+    play_copy(play_b);
+    xf_on = 1; xf_t = 0;
+  );
+  os_want() != os_k && sw_state == 0 ? sw_state = 1;
+);
+
+// One smoothing's step toward t: close enough, and it is there exactly.
+function glide(g, t) ( abs(t - g) < 0.0000001 ? t : g + (t - g) * k_glide; );
+
+// In @sample.
+function dsp_sample() local(xl, xr, b, dl, dr, wl, wr, s, t)
+(
+  h_drive = glide(h_drive, t_drive); g_drive = glide(g_drive, h_drive);
+  h_bias = glide(h_bias, t_bias); g_bias = glide(g_bias, h_bias);
+  h_mix = glide(h_mix, t_mix); g_mix = glide(g_mix, h_mix);
+  h_out = glide(h_out, t_out); g_out = glide(g_out, h_out);
+  inv_drive = 1 / g_drive;
+  xl = spl0 * g_drive + g_bias;
+  xr = spl1 * g_drive + g_bias;
+  // how often each level comes in (not silence), for the window
+  abs(spl0) > 0.00001 ? ( b = clamp(floor((xl + 1) * LVLN / 2), 0, LVLN - 1); LVL[b] += 1; );
+  abs(spl1) > 0.00001 ? ( b = clamp(floor((xr + 1) * LVLN / 2), 0, LVLN - 1); LVL[b] += 1; );
+  // the plain sound, delayed as much as the bent
+  DRYL[dry_w] = spl0; DRYL[dry_w + 128] = spl0;
+  DRYR[dry_w] = spl1; DRYR[dry_w + 128] = spl1;
+  dl = DRYL[dry_w + 128 - dry_d]; dr = DRYR[dry_w + 128 - dry_d];
+  dry_w = (dry_w + 1) % 128;
+  os_process(xl, xr);
+  // the silence-offset a lopsided curve or Bias leaves, taken away (5 Hz)
+  wl = y_l - dcxl + dc_r * dcyl; dcxl = y_l; dcyl = abs(wl) < 0.000000000001 ? 0 : wl;
+  wr = y_r - dcxr + dc_r * dcyr; dcxr = y_r; dcyr = abs(wr) < 0.000000000001 ? 0 : wr;
+  wl = (dl + (dcyl - dl) * g_mix) * g_out;
+  wr = (dr + (dcyr - dr) * g_mix) * g_out;
+  // Soft Clip: without oversampling, the sound itself rounded off; with
+  // it, what came down the second way. Faded in and out (g_sc).
+  sc_state > 0 ? (
+    os_k == 0 ? ( z_l = soft_clip(wl); z_r = soft_clip(wr); );
+    wl += (z_l - wl) * g_sc;
+    wr += (z_r - wr) * g_sc;
+  );
+  spl0 = wl * sw_g;
+  spl1 = wr * sw_g;
+  // Soft Clip turning on: the second way down fills first, then fades in;
+  // turning off (or Bypass): fades out, then stops
+  sc_state == 0 ? (
+    t_sc ? ( sc_state = os_k > 0 ? 1 : 2; sc_wait = dry_d + 8; );
+  ) : sc_state == 1 ? (
+    sc_wait -= 1;
+    sc_wait <= 0 ? sc_state = 2;
+  ) : (
+    h_sc = glide(h_sc, t_sc); g_sc = glide(g_sc, h_sc);
+    !t_sc && g_sc == 0 ? (
+      sc_state = 0;
+      s = 0; while (s < 3) ( t = OSS + s * 16; memset(t[12], 0, 640); SCW[s] = 0; s += 1; );
+      memset(SCB, 0, 128);
+    );
+  );
+  // a new curve crossfading in
+  xf_on ? (
+    xf_t += 1 / xf_len;
+    xf_t >= 1 ? ( b = play_a; play_a = play_b; play_b = b; xf_on = 0; xf_t = 0; );
+  );
+  // oversampling changing: down, change, wait while the new filters fill,
+  // back up - down and up each along half a cosine, so the dip has no
+  // corners
+  sw_state == 1 ? (
+    sw_t -= 1 / sw_len;
+    sw_t <= 0 ? ( sw_t = 0; os_clear(os_want()); sw_state = 3; sw_wait = 2 * dry_d + 8; );
+    sw_g = 0.5 - 0.5 * cos($pi * sw_t);
+  ) : sw_state == 3 ? (
+    sw_wait -= 1;
+    sw_wait <= 0 ? sw_state = 2;
+  ) : sw_state == 2 ? (
+    sw_t += 1 / sw_len;
+    sw_t >= 1 ? ( sw_t = 1; sw_state = 0; );
+    sw_g = 0.5 - 0.5 * cos($pi * sw_t);
+  );
+);
