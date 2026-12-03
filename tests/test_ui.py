@@ -189,7 +189,7 @@ vm["sel_a"], vm["sel_b"], vm["has_sel"] = 600, 800, 1
 g.frame(mouse=at(vm, 0.3, 0.3))
 hig(fx, "A selection with handles")
 
-for b in ("Off", "8×", "Bypass", "Mirror"):
+for b in ("Off", "8×", "Bypass", "Mirror", "Soft Clip"):
     g.click(b)
     g.frame()
     hig(fx, f"After {b}")
@@ -614,6 +614,22 @@ c = ctl(vm, 608)
 for _ in range(20):
     g.frame(mouse=(c["x"] + 5, c["y"] + 5), cap=0)
 C.ok(any(t["text"].startswith("Eight times as fine") for t in g.texts), "8×'s tooltip says what it does")
+
+g.frame(mouse=(0, 0))
+C.eq(ctl(vm, 609)["kind"], 1, "Soft Clip starts off, shown so")
+fx.automated.clear()
+g.click("Soft Clip")
+g.frame(mouse=(0, 0))
+C.eq(vm["slider7"], 1.0, "Soft Clip sets REAPER's slider 7")
+C.ok(fx.automated == [64], "and tells REAPER, so automation records it")
+C.eq(ctl(vm, 609)["kind"], 2, "and shows it on, with its ink bar")
+hig(fx, "Soft Clip on")
+c = ctl(vm, 609)
+for _ in range(20):
+    g.frame(mouse=(c["x"] + 5, c["y"] + 5), cap=0)
+C.ok("never goes over full level" in words(g) and "below −3 dB it is untouched" in words(g), "Its tooltip says what it does")
+g.click("Soft Clip")
+C.eq(vm["slider7"], 0.0, "Clicked again: off")
 
 # --------------------------------------------------------------------------
 # Menus

@@ -373,7 +373,7 @@ function done(name)
 function set_slider(n, v)
 (
   n == 1 ? slider1 = v : n == 2 ? slider2 = v : n == 3 ? slider3 = v :
-  n == 4 ? slider4 = v : n == 5 ? slider5 = v : slider6 = v;
+  n == 4 ? slider4 = v : n == 5 ? slider5 = v : n == 6 ? slider6 = v : slider7 = v;
   slider_automate(2 ^ (n - 1));
   sine_req = 1;
 );
@@ -389,7 +389,7 @@ A_NORMALIZE = 36; A_CENTER = 37;
 A_SMOOTH = 50; A_ROUGHEN = 51; A_STEPS = 52; A_RIPPLE = 53; A_RECTIFY = 54; A_HALF = 55;
 A_ODD = 56; A_EVEN = 57;
 A_LEVELS = 70; A_HARMONICS = 71; A_TEXT100 = 73; A_TEXT125 = 74; A_TEXT150 = 75; A_TEXT200 = 76;
-A_BYPASS = 77; A_TEXT_BIGGER = 82; A_TEXT_SMALLER = 83;
+A_BYPASS = 77; A_SOFTCLIP = 78; A_TEXT_BIGGER = 82; A_TEXT_SMALLER = 83;
 A_OS0 = 90; A_OS1 = 91; A_OS2 = 92; A_OS3 = 93;
 
 function text_size(t) ( ui_text = t; );
@@ -471,6 +471,7 @@ function do_action(a)
   a == A_TEXT_BIGGER ? text_size(ui_text < 1.25 ? 1.25 : ui_text < 1.5 ? 1.5 : 2) :
   a == A_TEXT_SMALLER ? text_size(ui_text > 1.5 ? 1.5 : ui_text > 1.25 ? 1.25 : 1) :
   a == A_BYPASS ? set_slider(6, slider6 >= 0.5 ? 0 : 1) :
+  a == A_SOFTCLIP ? set_slider(7, slider7 >= 0.5 ? 0 : 1) :
   a >= A_OS0 && a <= A_OS3 ? set_slider(5, a - A_OS0);
 );
 
@@ -1143,6 +1144,9 @@ function tools_panel(x, y, w, bottom) local(k, col, row, bx, by, tw2, yy, nv, hi
     nv != slider4 ? set_slider(4, nv);
   );
   yy += sh + px(12);
+  // after Output in the sound, so after it here
+  button(609, "Soft Clip", x, yy, bw("Soft Clip"), slider7 >= 0.5, 1, "Rounds off what comes out, after Mix and Output, so it never goes over full level: below −3 dB it is untouched, louder peaks bend smoothly toward full level.") ? do_action(A_SOFTCLIP);
+  yy += px(28) + px(12);
   tools_content = yy + tools_scroll - y;
   tools_scroll = clamp(tools_scroll, 0, max(0, tools_content - (bottom - y)));
   inside(x, y, w, bottom - y) && mouse_wheel != 0 ? (

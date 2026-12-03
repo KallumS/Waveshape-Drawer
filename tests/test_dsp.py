@@ -337,6 +337,98 @@ C.near(curve(fx3)[10], C.lvl(10), 1e-12, "A damaged point opens as the clean lin
 C.eq(v3["tool"], 2.0, "a damaged tool as the Pencil")
 
 # --------------------------------------------------------------------------
+# Soft Clip: what comes out kept under full level
+
+fx, vm = fresh(2)
+C.eq((vm["slider7"], vm["sc_state"]), (0.0, 0.0), "Soft Clip starts off, and its second way down does no work")
+OVER = 10 ** (0.01 / 20)
+for os_ in range(4):
+    for f, most in ((1000, OVER), (7000, OVER if os_ == 0 else 10 ** (0.6 / 20))):
+        fx, vm = fresh(os_, s4=12, s7=1)
+        L, R = run(fx, sine(f, 4800))
+        pk = float(np.max(np.abs(L[400:])))
+        C.ok(0.99 < pk < most and np.array_equal(L, R),
+             f"Oversampling {os_}, {f} Hz 6 dB over full level, Output +12 dB: peaks at {pk:.5f} ({db(pk):+.2f} dB)")
+fx, vm = fresh(0, s4=6.0206)
+L0, _ = run(fx, sine(1000, 4800, a=0.345))
+fx, vm = fresh(0, s4=6.0206, s7=1)
+L, _ = run(fx, sine(1000, 4800, a=0.345))
+C.ok(np.array_equal(L, L0) and float(np.max(np.abs(L))) > 0.69, f"Just under −3 dB ({float(np.max(np.abs(L))):.3f}) untouched, bit for bit")
+x = [0.5, -0.5, 0.25, 0.0]
+fx, vm = fresh(0, s4=6.0206, s7=1)
+L, _ = run(fx, x)
+C.ok(all(abs(a - b) < 2e-3 for a, b in zip(L, (0.7 + 0.3 * math.tanh(1), -0.7 - 0.3 * math.tanh(1), 0.5, 0.0))),
+     f"Full level becomes 0.93 (0.7 + 0.3 tanh 1), half stays half {list(np.round(L, 4))}")
+for os_ in (0, 2):
+    fx, vm = fresh(os_, lib=2, s1=6.0206, s2=10, s3=50)
+    L0, _ = run(fx, sine(1000, 4800, a=0.1))
+    fx, vm = fresh(os_, lib=2, s1=6.0206, s2=10, s3=50, s7=1)
+    L1, _ = run(fx, sine(1000, 4800, a=0.1))
+    d = float(np.max(np.abs(L0[400:] - L1[400:])))
+    C.ok(d < 2e-4 and np.max(np.abs(L0[400:])) > 0.2,
+         f"Oversampling {os_}, under −3 dB with Drive, Bias and Mix 50%: the same as without Soft Clip, within {db(d):.0f} dB")
+fx, vm = fresh(2, s7=1)
+C.eq(int(vm["pdc_delay"]), 75, "The same delay with Soft Clip on")
+x = np.zeros(400)
+x[10] = 0.5
+L, _ = run(fx, x)
+C.eq(int(np.argmax(np.abs(L))), 85, "a click comes out exactly 75 samples later")
+sca = {}
+for os_ in (0, 2, 3):
+    fx, vm = fresh(os_, s4=12, s7=1)
+    sca[os_] = worst_alias(fx)
+C.ok(sca[0] > -35 and sca[2] < -60 and sca[3] < -75,
+     f"Rounding off at the top rate: a 7 kHz tone 6 dB over, out-of-tune tones {sca[0]:.0f} dB without oversampling, {sca[2]:.0f} at 4x, {sca[3]:.0f} at 8x")
+
+for os_ in (0, 2):
+    fx, vm = fresh(os_, s4=12)
+    x = sine(200, 12000, a=0.25)
+    L1, _ = run(fx, x[:2000])
+    vm["slider7"] = 1
+    fx.run("slider")
+    L2, _ = run(fx, x[2000:8000])
+    steady = jerk(L2[-2000:])
+    C.ok(jerk(L2) < 1.5 * steady, f"Oversampling {os_}: Soft Clip turned on while playing fades in, no click ({jerk(L2) / steady:.2f} of the clipped sound's own)")
+    C.ok(float(np.max(np.abs(L2[-3000:]))) < OVER and np.max(np.abs(L1[200:])) > 0.99, "and is fully on within 60 ms")
+    vm["slider7"] = 0
+    fx.run("slider")
+    L3, _ = run(fx, x[8000:])
+    C.ok(jerk(L3) < 1.5 * steady, "turned off: fades out, no click")
+    C.eq(vm["sc_state"], 0.0, "then stops")
+fx, vm = fresh(2, s4=12)
+x = sine(200, 10000, a=0.25)
+L0, _ = run(fx, x)
+fx, vm = fresh(2, s4=12, s7=1)
+run(fx, x[:1000])
+vm["slider7"] = 0
+fx.run("slider")
+L1, _ = run(fx, x[1000:])
+C.ok(np.array_equal(L1[-2000:], L0[-2000:]), "Once off, the sound is bit for bit as if it had never been on")
+
+fx, vm = fresh(2, lib=2, s1=12, s4=12, s7=1)
+run(fx, sine(300, 2000))
+vm["slider6"] = 1
+fx.run("slider")
+run(fx, sine(300, 8000))
+x = rng.uniform(-0.9, 0.9, 2000)
+L, _ = run(fx, x)
+C.ok(np.array_equal(L[75:], x[:-75]), "Bypass with Soft Clip on: the plain sound, bit for bit")
+
+fx, vm = fresh(2, s4=12, s7=1)
+L, R = run(fx, sine(1000, 4800), sine(1000, 4800, a=0.1))
+fx, vm = fresh(2, s4=12)
+_, R0 = run(fx, sine(1000, 4800), sine(1000, 4800, a=0.1))
+C.ok(float(np.max(np.abs(L))) < OVER and float(np.max(np.abs(R - R0))) < 2e-4, "Left rounded off, right (under −3 dB) untouched: each on its own")
+
+fx, vm = fresh(2, s4=12, s7=1)
+x = sine(200, 12000, a=0.25)
+L1, _ = run(fx, x[:2000])
+vm["slider5"] = 3
+L2, _ = run(fx, x[2000:])
+C.ok(float(np.max(np.abs(L2))) < OVER and abs(float(np.max(np.abs(L2[-2000:]))) - (0.7 + 0.3 * math.tanh(1))) < 0.005,
+     "Changing the oversampling with Soft Clip on: still never over full level, and on again after (full level in, 0.93 out)")
+
+# --------------------------------------------------------------------------
 # The levels that come in
 
 fx, vm = fresh(2, s1=6.0206)
