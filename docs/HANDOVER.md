@@ -17,12 +17,17 @@ KallumS/EQ-Drawer). I'm a musician, not a programmer, so please explain
 everything in musical terms (what I'll hear, which harmonics, how loud),
 with numbers you've measured.
 
-Where we are: **version 1.1** (1.0 plus Soft Clip Output), published in `index.xml` (on the branch
-`claude/waveshape-drawer-jsfx-vsa162` until I merge it). It follows the
-house style of my Good Idea repo (KallumS/Good-Idea) and Apple's HIG, and
-is AGPL 3.0, as the rest of the family. It
-has passed every test outside REAPER but has **not been run in REAPER
-yet** - if I report what happens when I load it, start there.
+Where we are: **version 1.1** (1.0 plus Soft Clip Output), published in
+`index.xml` on `main` (merged 2026-12-08), so ReaPack can install it. It
+follows the house style of my Good Idea repo (KallumS/Good-Idea) and
+Apple's HIG, and is AGPL 3.0, as the rest of the family. It has passed
+every test outside REAPER but has **not been run in REAPER yet** - if I
+report what happens when I load it, start there.
+
+Open threads from the last session: Filter Drawer's and EQ Drawer's
+unmerged work branches still end their README with "GPL 3.0" (their
+LICENSE becomes AGPL when main is merged in); a true-peak limiter was
+noted as the next step after Soft Clip Output, not asked for.
 
 Before you change anything, please:
 
