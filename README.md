@@ -114,8 +114,7 @@ With ReaPack: **Extensions > ReaPack > Import repositories…**, paste
     https://raw.githubusercontent.com/KallumS/Waveshape-Drawer/main/index.xml
 
 then **Extensions > ReaPack > Browse packages**, find **Waveshape
-Drawer** and install it. (That address works once this repository's work
-is on its main branch.)
+Drawer** and install it.
 
 By hand: copy the four files in `effects/` into one folder in REAPER's
 `Effects` folder (Options > Show REAPER resource path), then add **JS:

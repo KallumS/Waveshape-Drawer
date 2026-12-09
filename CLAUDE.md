@@ -158,8 +158,8 @@ Per sample (`dsp_sample`):
 - **The filters** (`os_design(s, taps, β)`): Kaiser half-band, β 10;
   139, 27 and 19 taps for stages 1-3; polyphase - one branch the `m` + 1
   distinct taps (`m` = (taps − 3)/4), the other the middle tap alone; the
-  branch normalised to sum to exactly 1, so a steady level stays steady. Stage table at `OSS + 16s`: `[0]`
-  coefficients, `[1]` m, `[2]` ring length, `[3]`/`[4]` up rings, `[5]`
+  branch normalised to sum to exactly 1, so a steady level stays
+  steady. Stage table at `OSS + 16s`: `[0]` coefficients, `[1]` m, `[2]` ring length, `[3]`/`[4]` up rings, `[5]`
   up write, `[6..9]` down rings, `[10]` down write, `[11]` taps. Rings
   are written twice so a read never wraps.
 - **The delay** (`os_lat_exact`, `os_latency`): each stage adds
@@ -235,20 +235,15 @@ WAVESHAPE_DRAWER_SAY=1 python3 tests/test_dsp.py    # passing checks too
 | | |
 | --- | --- |
 | `test_curve.py` | Points and levels; every edit and brush by what it promises; the mirror (a stroke either side, across the middle); Move and resize; copy and paste; the history (names, undo, redo, the 64-step ring); all 16 library curves by their shape; thumbnails; what a sine becomes (Clean, Soft Clip odd only, Second Harmonic the octave alone, Bias bringing even harmonics, the offset taken away, Drive). |
-| `test_dsp.py` | The delay at every oversampling against `pdc_delay`, to the sample; Clean flat to 20 kHz at each; Mix and Bypass exact; Drive, Bias, Output; the offset filter; aliasing at each oversampling, measured (Hard Clip, Soft Clip, Wavefolder); the harmonics panel against the real sound within 0.2 dB; glides without a corner; the crossfade without a click; switching oversampling while it plays; left and right apart; Soft Clip Output (off at first and idle, peaks at
-every oversampling, under the knee bit for bit, Drive, Bias and Mix
-recovered at the top rate, the same delay, its aliasing, fading on and off
-without a click, bit for bit once off, Bypass, left and right, an
-oversampling change); other sample rates; what a project keeps, and a damaged one; the levels counted. |
-| `test_ui.py` | Apple's HIG on every state (colours from the scheme, text 7:1 from the pixels under it, nothing off the window, controls 28 tall, none overlapping, labels fitting, ink bars) at 100-200% and three window sizes; the levels' and harmonics' drawing and words; the status line; every tool on the canvas; the mirror; the handles; Move; Esc; every tool key; every shortcut; Tab, the ring, Return, arrows; text size keys; the sliders (REAPER's, double-click to reset); the oversampling buttons and the delay they say; every menu item doing what it says, on the selection; the library and Mine; Mac and Windows wording; the writing rules. |
+| `test_dsp.py` | The delay at every oversampling against `pdc_delay`, to the sample; Clean flat to 20 kHz at each; Mix and Bypass exact; Drive, Bias, Output; the offset filter; aliasing at each oversampling, measured (Hard Clip, Soft Clip, Wavefolder); the harmonics panel against the real sound within 0.2 dB; glides without a corner; the crossfade without a click; switching oversampling while it plays; left and right apart; Soft Clip Output (off at first and idle, peaks at every oversampling, under the knee bit for bit, Drive, Bias and Mix recovered at the top rate, the same delay, its aliasing, fading on and off without a click, bit for bit once off, Bypass, left and right, an oversampling change); other sample rates; what a project keeps, and a damaged one; the levels counted. |
+| `test_ui.py` | Apple's HIG on every state (colours from the scheme, text 7:1 from the pixels under it, nothing off the window, controls 28 tall, none overlapping, labels fitting, ink bars) at 100-200% and three window sizes; the levels' and harmonics' drawing and words; the status line; every tool on the canvas; the mirror; the handles; Move; Esc; every tool key; every shortcut; Tab, the ring, Return, arrows; text size keys; the sliders (REAPER's, double-click to reset); the oversampling buttons and the delay they say; Soft Clip Output's button (REAPER's slider 7, shown on, its tooltip); every menu item doing what it says, on the selection; the library and Mine; Mac and Windows wording; the writing rules. |
 
 **Prove a test bites** (`tools/bite.sh "what" test_x.py "r(path, old,
 new)"`): a sabotage must change behaviour; a MISSED is a gap or a dead
 sabotage - find which. 1.0's batch, 70 sabotages, is in the session
 log: eleven gaps found and closed, one run against the wrong suite,
 three dead. 1.1's Soft Clip Output: 19, 18 caught, one dead (see
-2026-12-03). `bite.sh` gives
-a suite 15 minutes: a sabotage that makes a test run forever reports
+2026-12-03). `bite.sh` gives a suite 15 minutes: a sabotage that makes a test run forever reports
 "BIT (timed out)", so keep the tests' loops bounded.
 
 ## Releasing
@@ -277,7 +272,6 @@ Dismiss is stale; a flag set at load hides a missing one). New here:
 - **A new curve moves the canvas.** The harmonics' sentence changes
   length with the curve, and the canvas with it, on the next frame: a
   test draws a frame after loading a curve before reading positions.
-
 - **Decimating keeps the later sample.** A half-band stage's delay is not
   its middle tap but half a top-rate sample less; counting the middle tap
   left the bent sound half a sample off the plain one (−23 dB against it),
@@ -300,8 +294,8 @@ REAPER's compiler, LICE's drawing, the audio thread, and the CPU 8× takes
 are only checked there.
 
 **Left open** (none asked for yet): a true-peak limiter (Soft Clip
-Output lets a very high note peak 0.5 dB over, 0011); automatic gain (Output following
-Drive); antiderivative anti-aliasing (ADAA) as a cheaper alternative to
+Output lets a very high note peak 0.5 dB over, 0011); automatic gain
+(Output following Drive); antiderivative anti-aliasing (ADAA) as a cheaper alternative to
 oversampling; a separate curve for left and right, or mid and side; a
 curve that changes with the frequency (bands); a tone control before or
 after; morphing between two curves, or automating the curve; zooming the
