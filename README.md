@@ -143,4 +143,4 @@ here, that is the first thing to fix.
 
 ## Licence
 
-AGPL 3.0, as Good Idea.
+GPL 3.0, as Good Idea and Kalibre.

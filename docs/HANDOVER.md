@@ -20,7 +20,7 @@ with numbers you've measured.
 Where we are: **version 1.1** (1.0 plus Soft Clip Output), published in
 `index.xml` on `main` (merged 2026-12-08), so ReaPack can install it. It
 follows the house style of my Good Idea repo (KallumS/Good-Idea) and
-Apple's HIG, and is AGPL 3.0, as the rest of the family. It has passed
+Apple's HIG, and is GPL 3.0, as the rest of the family (since 21 December; AGPL 3.0 before). It has passed
 every test outside REAPER but has **not been run in REAPER yet** - if I
 report what happens when I load it, start there.
 
