@@ -236,7 +236,7 @@ WAVESHAPE_DRAWER_SAY=1 python3 tests/test_dsp.py    # passing checks too
 | --- | --- |
 | `test_curve.py` | Points and levels; every edit and brush by what it promises; the mirror (a stroke either side, across the middle); Move and resize; copy and paste; the history (names, undo, redo, the 64-step ring); all 16 library curves by their shape; thumbnails; what a sine becomes (Clean, Soft Clip odd only, Second Harmonic the octave alone, Bias bringing even harmonics, the offset taken away, Drive). |
 | `test_dsp.py` | The delay at every oversampling against `pdc_delay`, to the sample; Clean flat to 20 kHz at each; Mix and Bypass exact; Drive, Bias, Output; the offset filter; aliasing at each oversampling, measured (Hard Clip, Soft Clip, Wavefolder); the harmonics panel against the real sound within 0.2 dB; glides without a corner; the crossfade without a click; switching oversampling while it plays; left and right apart; Soft Clip Output (off at first and idle, peaks at every oversampling, under the knee bit for bit, Drive, Bias and Mix recovered at the top rate, the same delay, its aliasing, fading on and off without a click, bit for bit once off, Bypass, left and right, an oversampling change); other sample rates; what a project keeps, and a damaged one; the levels counted. |
-| `test_ui.py` | Apple's HIG on every state (colours from the scheme, text 7:1 from the pixels under it, nothing off the window, controls 28 tall, none overlapping, labels fitting, ink bars) at 100-200% and three window sizes; the levels' and harmonics' drawing and words; the status line; every tool on the canvas; the mirror; the handles; Move; Esc; every tool key; every shortcut; Tab, the ring, Return, arrows; text size keys; the sliders (REAPER's, double-click to reset); the oversampling buttons and the delay they say; Soft Clip Output's button (REAPER's slider 7, shown on, its tooltip); every menu item doing what it says, on the selection; the library and Mine; Mac and Windows wording; the writing rules. |
+| `test_ui.py` | Apple's HIG on every state (colours from the scheme, text 7:1 from the pixels under it, nothing off the window, controls 28 tall, none overlapping, labels fitting) at 100-200% and three window sizes; the levels' and harmonics' drawing and words; the status line; every tool on the canvas; the mirror; the handles; Move; Esc; every tool key; every shortcut; Tab, the ring, Return, arrows; text size keys; the sliders (REAPER's, double-click to reset); the oversampling buttons and the delay they say; Soft Clip Output's button (REAPER's slider 7, shown on, its tooltip); every menu item doing what it says, on the selection; the library and Mine; Mac and Windows wording; the writing rules. |
 
 **Prove a test bites** (`tools/bite.sh "what" test_x.py "r(path, old,
 new)"`): a sabotage must change behaviour; a MISSED is a gap or a dead
@@ -300,3 +300,14 @@ oversampling; a separate curve for left and right, or mid and side; a
 curve that changes with the frequency (bands); a tone control before or
 after; morphing between two curves, or automating the curve; zooming the
 canvas.
+
+## Themes and fades
+
+The window is drawn in one of eleven themes, chosen in View → Theme (0012),
+and what a click changes fades. The `kt_…` functions hold both. Colours stay
+written in the house scheme and are turned as they're set, so **every new
+`gfx_set` or `gfx_r = …` goes through the function that ends with
+`kt_turn()`**. `kt_begin()` starts a frame and `kt_end()` ends it; images 126
+and 127 are theirs. New sliders go after Theme and Fades. `kt_host` set by the
+host (Kalibre) means it does both itself. The code is the same in the whole
+family: change it everywhere or nowhere.

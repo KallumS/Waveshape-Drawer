@@ -22,3 +22,4 @@ the standing rules; this holds the decisions behind them.
 | [0009](0009-drive-bias-and-the-sliders.md) | Drive, Bias, Mix, Output, Oversampling and Bypass are REAPER's sliders, and glide |
 | [0010](0010-what-a-sine-becomes.md) | The harmonics panel: what a sine at full level becomes |
 | [0011](0011-soft-clip-on-the-output.md) | Soft Clip on the output, at the oversampled rate |
+| [0012](0012-the-window-in-eleven-themes.md) | The window in eleven themes, what changes fades, and no bar under a chosen button |

@@ -19,7 +19,7 @@ and three window sizes at 100% and 200%).
 | **Typography: default size** | 13 points. |
 | **Accessibility: control size and spacing** | Every control 28 points tall, 12 apart (the four oversampling buttons 2 apart, as a segmented control). A button is never narrower than its label. |
 | **Accessibility: the keyboard alone** | Tab and Shift+Tab round every control; Return or Space presses; Left and Right move a slider. The focus ring is the near-white `#F2F4F7`, not the yellow. Every tool and command also has a key. |
-| **Accessibility, Color: more than colour alone** | A chosen button is yellow *and* has an ink bar under its label. The loaded library curve has a yellow edge and a yellow thumbnail. The harmonics panel says in words what its bars show: how much distortion, odd or even. |
+| **Accessibility, Color: more than colour alone** | A chosen button is told by its yellow (the bar under its label went on 2026-12-22, by choice, 0012). The loaded library curve has a yellow edge and a yellow thumbnail. The harmonics panel says in words what its bars show: how much distortion, odd or even. |
 | **Layout: nothing important at the bottom** | The message sits at the top; the status line under the canvas only repeats the level in and out under the pointer, the delay and the selection. |
 | **Layout: adapting to the window** | Rows of buttons wrap; below a width the library goes, below another the canvas runs across the top with the tools under it, each panel scrolling. Nothing runs off the window at 100% or 200% (tested). |
 | **Accessibility: avoid time-boxed elements** | A message stays until **Dismiss**, or a newer one. |

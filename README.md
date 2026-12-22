@@ -63,6 +63,12 @@ tube or a diode.
   harmonics).
 - **View** - Show Levels, Show Harmonics, and Text Size, 100% to 200%
   (Cmd+= and Cmd+-, Ctrl on Windows).
+- **View → Theme**: the window in any of Kalibre's eleven colour themes:
+  Midnight Yellow (as it always was), Violet Lime, Crimson Night, Obsidian,
+  Porcelain (the light one), Cobalt Flare, Emerald Glow, Ember Gold,
+  Frostbite, Copper Tide and Plum Gold.
+- What a click changes in the window passes from how it was to how it is,
+  instead of jumping. **Fades** in the same menu turns them off.
 
 Everything works on the selection, or on the whole curve when nothing is
 selected.

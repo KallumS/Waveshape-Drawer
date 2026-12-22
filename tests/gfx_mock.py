@@ -214,6 +214,26 @@ class Gfx:
             return 1.0
         vm.builtins["gfx_getdropfile"] = (gfx_getdropfile, ())
 
+        # Offscreen pictures, for the fades: only whole copies are made to one.
+        g.images = {}
+        vm["gfx_dest"] = -1
+
+        @B("gfx_setimgdim")
+        def gfx_setimgdim(i, w, h):
+            g.images[int(i)] = Image.new("RGB", (int(w), int(h)))
+            return 1.0
+
+        @B("gfx_blit")
+        def gfx_blit(src, scale=1, rot=0):
+            pic = g.img if src < 0 else g.images[int(src)]
+            if vm["gfx_dest"] >= 0:
+                g.images[int(vm["gfx_dest"])] = pic.copy()
+            else:
+                g.ops.append(("blit", src, vm["gfx_a"], (0x23, 0x27, 0x2E)))
+                g.img = Image.blend(g.img, pic, max(0.0, min(1.0, vm["gfx_a"])))
+                g.draw = ImageDraw.Draw(g.img)
+            return 0.0
+
         @B("gfx_setcursor")
         def gfx_setcursor(cid, name=None):
             g.cursor = int(cid)
