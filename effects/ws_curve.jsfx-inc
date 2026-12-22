@@ -91,7 +91,7 @@ function hash01(n) local(x)
 
 // The curve changed: the sound follows (ws_dsp crossfades to it), and
 // what a sine becomes is worked out again.
-function curve_touch() ( play_req = 1; sine_req = 1; thumbs_cur = 1; );
+function curve_touch() ( play_req = 1; sine_req = 1; );
 
 // --------------------------------------------------------------------------
 // Edits: on points [a, b). Each calls curve_touch().

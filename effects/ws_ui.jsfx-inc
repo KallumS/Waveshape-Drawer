@@ -968,8 +968,6 @@ function lvl_update() local(b, tot, f, d)
   tot > 0 ? lvl_live = 1;
 );
 
-function lvl_clear() ( memset(LVLD, 0, LVLN); lvl_live = 0; );
-
 function canvas_draw() local(x, u, y, py, xa, xb, r, k, b, d)
 (
   hexset(C_ROLL); gfx_rect(cvx, cvy, cvw, cvh);
@@ -1151,7 +1149,7 @@ function harm_panel(x, y, w) local(th, wy, ww, bx, bw2, k, xx, yy, pxx, pyy, n, 
     );
     k += 1;
   );
-  harm_x = bx; harm_y = wy; harm_w = bw2; harm_h = h;
+  harm_x = bx; harm_y = wy;
 );
 
 // --------------------------------------------------------------------------
@@ -1215,7 +1213,6 @@ function library_panel(x, y, w, bottom) local(k, cw, col, row, cx, cy, id, first
   b = bw("Curves"); button(300, "Curves", flow_next(b), flow_y, b, lib_tab == 0, 1, "Curves to start from: clipping, tape, tube, fuzz, a wavefolder, an octave up and more.") ? lib_tab = 0; flow_done(last_w);
   b = bw("Mine"); button(302, "Mine", flow_next(b), flow_y, b, lib_tab == 1, 1, "Curves you have kept with Keep Curve in Library.") ? lib_tab = 1; flow_done(last_w);
   yy = flow_y + px(28) + px(12);
-  lib_top = yy; lib_bottom = bottom;
   cw = floor((w - px(12)) / 2);
   first = lib_tab == 0 ? 0 : LIBN;
   n = lib_tab == 0 ? LIBN : USERN;
@@ -1266,7 +1263,6 @@ function library_panel(x, y, w, bottom) local(k, cw, col, row, cx, cy, id, first
 
 function tools_panel(x, y, w, bottom) local(k, col, row, bx, by, tw2, yy, nv, hint_h, sh)
 (
-  tools_top = y; tools_bottom = bottom;
   sh = slider_h();
   yy = y - tools_scroll;
   yy >= y && yy + gfx_texth <= bottom ? text_at("Tools", x, yy, C_DIM);
