@@ -52,6 +52,13 @@
         <source file="ws_dsp.jsfx-inc">https://raw.githubusercontent.com/KallumS/Waveshape-Drawer/3957227a5866f73730db1c374c2579fd8301cbf6/effects/ws_dsp.jsfx-inc</source>
         <source file="ws_ui.jsfx-inc">https://raw.githubusercontent.com/KallumS/Waveshape-Drawer/3957227a5866f73730db1c374c2579fd8301cbf6/effects/ws_ui.jsfx-inc</source>
       </version>
+      <version name="1.4" author="kallums" time="2026-12-28T19:32:32Z">
+        <changelog><![CDATA[Twenty themes to choose from now: Porcelain is gone. Whichever other theme you use stays as it is.]]></changelog>
+        <source main="main" file="Waveshape Drawer.jsfx">https://raw.githubusercontent.com/KallumS/Waveshape-Drawer/fc8866d4919ea65e717337afc4e0c1311fc8d544/effects/Waveshape%20Drawer.jsfx</source>
+        <source file="ws_curve.jsfx-inc">https://raw.githubusercontent.com/KallumS/Waveshape-Drawer/fc8866d4919ea65e717337afc4e0c1311fc8d544/effects/ws_curve.jsfx-inc</source>
+        <source file="ws_dsp.jsfx-inc">https://raw.githubusercontent.com/KallumS/Waveshape-Drawer/fc8866d4919ea65e717337afc4e0c1311fc8d544/effects/ws_dsp.jsfx-inc</source>
+        <source file="ws_ui.jsfx-inc">https://raw.githubusercontent.com/KallumS/Waveshape-Drawer/fc8866d4919ea65e717337afc4e0c1311fc8d544/effects/ws_ui.jsfx-inc</source>
+      </version>
     </reapack>
 
   </category>
