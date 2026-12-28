@@ -14,7 +14,7 @@ THEMES = [
     ("Violet Lime", "#2B163C", "#9BFF59"),
     ("Crimson Night", "#3F1317", "#FF7E6E"),
     ("Obsidian", "#0F0D14", "#C9B5FF"),
-    ("Porcelain", "#E8DCF2", "#C6006A"),
+    ("Silver Lagoon", "#C4D8EB", "#0864C0"),
     ("Cobalt Flare", "#12204C", "#FF8A70"),
     ("Emerald Glow", "#163C1E", "#6CFF8E"),
     ("Ember Gold", "#3F2412", "#FFCB45"),
@@ -30,7 +30,6 @@ THEMES = [
     ("Concrete Green", "#A8C1A4", "#2D5D00"),
     ("Steel Turquoise", "#22425C", "#3FDCC8"),
     ("Linen Meadow", "#ECE9D8", "#337216"),
-    ("Silver Lagoon", "#C4D8EB", "#0864C0"),
 ]
 
 
@@ -69,7 +68,7 @@ def low(g, least):
 fx, vm, g = fresh()
 items = {lab: ticked for _, lab, _, ticked in view(g)}
 C.ok(all(n in items for n, _, _ in THEMES) and "Fades" in items, "View lists every theme, and Fades")
-C.ok(items["Midnight Yellow"] and not items["Porcelain"] and items["Fades"], "The first theme and Fades are ticked to begin with")
+C.ok(items["Midnight Yellow"] and not items["Silver Lagoon"] and items["Fades"], "The first theme and Fades are ticked to begin with")
 plain = low(g, 7)
 
 for i, (name, ground, accent) in enumerate(THEMES):
