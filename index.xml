@@ -59,6 +59,13 @@
         <source file="ws_dsp.jsfx-inc">https://raw.githubusercontent.com/KallumS/Waveshape-Drawer/fc8866d4919ea65e717337afc4e0c1311fc8d544/effects/ws_dsp.jsfx-inc</source>
         <source file="ws_ui.jsfx-inc">https://raw.githubusercontent.com/KallumS/Waveshape-Drawer/fc8866d4919ea65e717337afc4e0c1311fc8d544/effects/ws_ui.jsfx-inc</source>
       </version>
+      <version name="1.4.1" author="kallums" time="2026-12-31T10:18:25Z">
+        <changelog><![CDATA[Corrected: the words for Soft Clip Output now say that, with oversampling, a loud and very high note can go slightly over full level (up to about 0.6 dB). The sound is the same. Fixed: its timing stays right if the sample rate changes.]]></changelog>
+        <source main="main" file="Waveshape Drawer.jsfx">https://raw.githubusercontent.com/KallumS/Waveshape-Drawer/7827552a52063f8f2053268e6dc965b2196ac2ef/effects/Waveshape%20Drawer.jsfx</source>
+        <source file="ws_curve.jsfx-inc">https://raw.githubusercontent.com/KallumS/Waveshape-Drawer/7827552a52063f8f2053268e6dc965b2196ac2ef/effects/ws_curve.jsfx-inc</source>
+        <source file="ws_dsp.jsfx-inc">https://raw.githubusercontent.com/KallumS/Waveshape-Drawer/7827552a52063f8f2053268e6dc965b2196ac2ef/effects/ws_dsp.jsfx-inc</source>
+        <source file="ws_ui.jsfx-inc">https://raw.githubusercontent.com/KallumS/Waveshape-Drawer/7827552a52063f8f2053268e6dc965b2196ac2ef/effects/ws_ui.jsfx-inc</source>
+      </version>
     </reapack>
 
   </category>
