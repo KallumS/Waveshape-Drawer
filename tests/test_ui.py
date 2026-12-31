@@ -629,7 +629,7 @@ hig(fx, "Soft Clip on")
 c = ctl(vm, 609)
 for _ in range(20):
     g.frame(mouse=(c["x"] + 5, c["y"] + 5), cap=0)
-C.ok("never goes over full level" in words(g) and "below −3 dB it is untouched" in words(g), "Its tooltip says what it does")
+C.ok("leave headroom" in words(g) and "below −3 dB the sound is untouched" in words(g), "Its tooltip says what it does")
 g.click("Soft Clip Output")
 C.eq(vm["slider7"], 0.0, "Clicked again: off")
 
