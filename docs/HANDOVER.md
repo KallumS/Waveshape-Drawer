@@ -17,8 +17,9 @@ KallumS/EQ-Drawer). I'm a musician, not a programmer, so please explain
 everything in musical terms (what I'll hear, which harmonics, how loud),
 with numbers you've measured.
 
-Where we are: **version 1.4** (1.1: Soft Clip Output; 1.2: Kalibre's
-themes, and fades; 1.4: twenty themes), published in `index.xml` on `main`,
+Where we are: **version 1.4.1** (1.1: Soft Clip Output; 1.2: Kalibre's
+themes, and fades; 1.4: twenty themes; 1.4.1: the fixes
+from an outside review), published in `index.xml` on `main`,
 so ReaPack can install it. It
 follows the house style of my Good Idea repo (KallumS/Good-Idea) and
 Apple's HIG, and is GPL 3.0, as the rest of the family (since 21 December; AGPL 3.0 before). It has passed
