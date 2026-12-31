@@ -1,0 +1,25 @@
+name: Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fonts to draw with
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq fonts-liberation
+      - name: Python's parts
+        run: |
+          pip install -q numpy pillow
+      - name: The tests
+        run: |
+          bash tools/test.sh
