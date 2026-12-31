@@ -312,6 +312,19 @@ L, _ = run(fx, sine(1000, 1500, sr=96000.0))
 C.ok(np.max(np.abs(L)) > 0.3, "and it plays")
 C.eq(curve(fx)[0:4], [vm.mem[int(vm["play_a"]) + i] for i in range(4)], "the new rate plays the kept curve")
 
+# and with no @init, which REAPER doesn't promise: as if made at that rate
+fx, vm = fresh(2, lib=6, s7=1)
+c = curve(fx)
+run(fx, sine(1000, 500))
+vm["srate"] = 96000.0
+fx.run("block")
+fy, vy = fresh(2, sr=96000.0, lib=6, s7=1)
+for name in ("k_glide", "dc_r", "dc_rt", "xf_len", "sw_len", "pdc_delay"):
+    C.near(vm[name], vy[name], 1e-12, f"A new rate with no @init: {name} is the new rate's")
+C.eq(curve(fx), c, "the curve is kept")
+x = sine(1000, 1500, sr=96000.0)
+C.ok(np.max(np.abs(run(fx, x)[0] - run(fy, x)[0])) < 1e-9, "and it sounds as one started at that rate")
+
 fx, vm = fresh(2)
 set_curve(fx, lambda v: math.tanh(3 * v))
 vm["mirror"], vm["show_lvl"], vm["show_harm"], vm["ui_text"], vm["tool"] = 0, 0, 0, 1.5, 5

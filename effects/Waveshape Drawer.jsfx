@@ -12,8 +12,9 @@ desc:Waveshape Drawer
 //  tape, tube, fuzz, a wavefolder, an octave up, a bit crusher and more),
 //  and hear every stroke as you draw it. Drive pushes the sound into the
 //  curve, Bias tips it for even harmonics; up to 8 times oversampling
-//  keeps it free of out-of-tune aliasing, and Soft Clip Output keeps what comes
-//  out under full level. Needs REAPER 7.
+//  keeps it free of out-of-tune aliasing, and Soft Clip Output rounds off loud
+//  peaks (oversampling can leave some a little over full level, so leave
+//  headroom). Needs REAPER 7.
 
 slider1:0<-12,36,0.1>Drive (dB)
 slider2:0<-50,50,1>Bias (%)

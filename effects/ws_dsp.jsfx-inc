@@ -22,7 +22,8 @@
 @init
 
 // Soft Clip (slider 7) rounds off whatever comes out - after Mix and
-// Output - so it never goes over full level: below SC_KNEE it is
+// Output - toward full level (with oversampling, the way down can leave a
+// very high note's peaks a little over: 0011): below SC_KNEE it is
 // untouched, above it bends smoothly toward 1. It runs at the top rate
 // too, or it would add out-of-tune tones of its own: there the plain
 // sound is recovered from what went up ((u - Bias) / Drive, the filters
@@ -302,6 +303,7 @@ function dsp_targets()
 // copied in, everything where the sliders say (no glide).
 function dsp_setup()
 (
+  dsp_rate = srate;
   os_mem();
   os_clear(os_want());
   play_a = PLAYA; play_b = PLAYB;
@@ -328,6 +330,9 @@ function dsp_latency() ( os_latency(os_k); );
 // crossfade to; the sliders' targets.
 function dsp_block()
 (
+  // a new sample rate: everything set again for it. (@init usually does
+  // it, but with ext_noinit REAPER asks for srate to be watched here too.)
+  srate != dsp_rate ? dsp_setup();
   pdc_delay = dsp_latency();
   pdc_bot_ch = 0; pdc_top_ch = 2;
   dsp_targets();

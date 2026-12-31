@@ -32,6 +32,7 @@ does.
 | `tests/check.py` | `ok`, `eq`, `near`, `done`; `load`, `curve`, `set_curve`, `call` (any script function by name), `lvl(i)`. |
 | `tools/test.sh` | The case check, then every suite (about three minutes). |
 | `tools/case_check.py` | Fails on two names that differ only in case (EEL2 ignores case). |
+| `tools/check_install.py` | After a release: fetches the README's ReaPack address and compares every file with the commit's. Needs the network, so not in `test.sh`. |
 | `tools/bite.sh` | Breaks the code on purpose in a copy and runs a suite: proves a test bites. |
 | `tools/shot.py` | Screenshots (the README's, at 200%). |
 | `tools/backup.py` | The chat, from the session's transcript, as an `.odt` in `docs/`. |
@@ -236,6 +237,7 @@ WAVESHAPE_DRAWER_SAY=1 python3 tests/test_dsp.py    # passing checks too
 | --- | --- |
 | `test_curve.py` | Points and levels; every edit and brush by what it promises; the mirror (a stroke either side, across the middle); Move and resize; copy and paste; the history (names, undo, redo, the 64-step ring); all 16 library curves by their shape; thumbnails; what a sine becomes (Clean, Soft Clip odd only, Second Harmonic the octave alone, Bias bringing even harmonics, the offset taken away, Drive). |
 | `test_dsp.py` | The delay at every oversampling against `pdc_delay`, to the sample; Clean flat to 20 kHz at each; Mix and Bypass exact; Drive, Bias, Output; the offset filter; aliasing at each oversampling, measured (Hard Clip, Soft Clip, Wavefolder); the harmonics panel against the real sound within 0.2 dB; glides without a corner; the crossfade without a click; switching oversampling while it plays; left and right apart; Soft Clip Output (off at first and idle, peaks at every oversampling, under the knee bit for bit, Drive, Bias and Mix recovered at the top rate, the same delay, its aliasing, fading on and off without a click, bit for bit once off, Bypass, left and right, an oversampling change); other sample rates; what a project keeps, and a damaged one; the levels counted. |
+| `test_runner.py` | `tools/test.sh` itself, with stand-in suites: one that fails, crashes or is missing makes it fail; `near()` refuses a NaN. |
 | `test_ui.py` | Apple's HIG on every state (colours from the scheme, text 7:1 from the pixels under it, nothing off the window, controls 28 tall, none overlapping, labels fitting) at 100-200% and three window sizes; the levels' and harmonics' drawing and words; the status line; every tool on the canvas; the mirror; the handles; Move; Esc; every tool key; every shortcut; Tab, the ring, Return, arrows; text size keys; the sliders (REAPER's, double-click to reset); the oversampling buttons and the delay they say; Soft Clip Output's button (REAPER's slider 7, shown on, its tooltip); every menu item doing what it says, on the selection; the library and Mine; Mac and Windows wording; the writing rules. |
 
 **Prove a test bites** (`tools/bite.sh "what" test_x.py "r(path, old,
@@ -311,3 +313,9 @@ written in the house scheme and are turned as they're set, so **every new
 and 127 are theirs. New sliders go after Theme and Fades. `kt_host` set by the
 host (Kalibre) means it does both itself. The code is the same in the whole
 family: change it everywhere or nowhere.
+
+## The sample rate
+
+`srate` is watched in `@block` as well as in `@init`: with `ext_noinit`,
+REAPER's documentation says not to rely on `@init` running when it changes.
+`dsp_block` runs `dsp_setup` again when `srate` isn't `dsp_rate`.

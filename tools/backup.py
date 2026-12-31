@@ -5,7 +5,11 @@ system text.
     python3 tools/backup.py ~/.claude/projects/<project>/<session>.jsonl \
         "docs/Waveshape Drawer backup DDMMYY.odt"
 
-A third argument dates the title ("2 December 2026" by default)."""
+A third argument dates the title ("2 December 2026" by default).
+Background-task notices, worker restarts and hook messages are left out:
+they reach the transcript as user turns but are not the user's words. So
+are the session's own notices (a usage limit reached), which reach it as
+Claude's turns but are not Claude's."""
 import json, re, sys, zipfile
 from xml.sax.saxutils import escape
 
@@ -19,10 +23,16 @@ for line in open(src):
         m = d["message"]["content"]
         texts = [m] if isinstance(m, str) else [c["text"] for c in m if c.get("type") == "text"]
         for x in texts:
-            x = re.sub(r"<system-reminder>.*?</system-reminder>", "", x, flags=re.S).strip()
+            x = re.sub(r"<system-reminder>.*?</system-reminder>", "", x, flags=re.S)
+            # notices from the session, not the user: background tasks
+            # finishing, the worker restarting, hooks
+            x = re.sub(r"<task-notification>.*?</task-notification>", "", x, flags=re.S)
+            x = "\n".join(ln for ln in x.split("\n")
+                          if not ln.startswith(("This session's worker process was restarted",
+                                                "Stop hook feedback", "[SYSTEM NOTIFICATION"))).strip()
             if x:
                 turns.append(("You", x))
-    elif t == "assistant":
+    elif t == "assistant" and not d.get("isApiErrorMessage") and d["message"].get("model") != "<synthetic>":
         for c in d["message"].get("content", []):
             if c.get("type") == "text" and c["text"].strip():
                 if turns and turns[-1][0] == "Claude":

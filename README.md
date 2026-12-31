@@ -85,7 +85,7 @@ selected.
 | **Mix** | The bent sound against the plain sound, in time. |
 | **Output** | The level of what comes out, ±24 dB. |
 | **Oversampling** | Off, 2×, 4× (at first) or 8×. Distortion makes harmonics above the top of hearing, which fold back down as harsh tones out of tune with the note; oversampling makes room for them and filters them away. Hard clipping a 7 kHz tone, the loudest out-of-tune tone: −27 dB with none, −42 at 2×, −52 at 4×, −65 at 8×. |
-| **Soft Clip Output** | Rounds off what comes out, last of all, so it never goes over full level: below −3 dB untouched, louder peaks bending smoothly toward full level (full level in comes out at 0.93). Off at first. It works at the oversampled rate too, so it adds no out-of-tune tones of its own: a 7 kHz tone 6 dB over, −66 dB at 4×. |
+| **Soft Clip Output** | Rounds off loud peaks, last of all: below −3 dB untouched, louder ones bending smoothly toward full level (full level in comes out at 0.93). With Oversampling on, loud, very high notes can still come out a little over full level - a 7 kHz tone 6 dB over peaked at up to +0.6 dB - so leave some headroom. Off at first. It works at the oversampled rate too, so it adds no out-of-tune tones of its own: a 7 kHz tone 6 dB over, −66 dB at 4×. |
 | **Bypass** | The plain sound, to compare (Space). |
 
 All seven are REAPER's own sliders, so they can be automated; drag one in

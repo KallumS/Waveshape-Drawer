@@ -45,7 +45,7 @@ def eq(got, want, what):
 def near(got, want, tol, what):
     global failures, checks
     checks += 1
-    if abs(got - want) > tol:
+    if not abs(got - want) <= tol:  # so a NaN fails
         failures += 1
         print(f"FAIL  {what}\n        got  {got!r}\n        want {want!r} (within {tol})")
         return False
