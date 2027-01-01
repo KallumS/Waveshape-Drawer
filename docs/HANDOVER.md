@@ -29,6 +29,10 @@ report what happens when I load it, start there.
 Open thread from an earlier session: a true-peak limiter was
 noted as the next step after Soft Clip Output, not asked for.
 
+Kalibre's main has 1.4.1 since 31 December 2026 (its 1.1.17, not released
+yet). The latest chat, from the outside review to there, is in
+`docs/Waveshape Drawer backup 010127.odt`.
+
 Before you change anything, please:
 
 1. Read `CLAUDE.md` all the way through - especially "EEL2, as REAPER

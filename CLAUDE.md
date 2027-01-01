@@ -36,6 +36,7 @@ does.
 | `tools/bite.sh` | Breaks the code on purpose in a copy and runs a suite: proves a test bites. |
 | `tools/shot.py` | Screenshots (the README's, at 200%). |
 | `tools/backup.py` | The chat, from the session's transcript, as an `.odt` in `docs/`. |
+| `docs/Waveshape Drawer backup 010127.odt` | The chat of 30 December 2026 to 1 January 2027: the outside review, its fixes, 1.4.1 and its copy in Kalibre. |
 | `docs/decisions/` | Why things are the way they are. |
 | `docs/sessions/` | What happened in a session. |
 | `docs/HANDOVER.md` | The prompt to start a fresh session with. |
